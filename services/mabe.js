@@ -2,10 +2,13 @@ import { launchBrowser } from "../utils/browser.js";
 import { MABE_URL_BASE } from "../config/constants.js";
 
 function normalizarEstadoMabe(estado) {
-  const e = estado.toLowerCase().trim();
+  const e = (estado || '').toLowerCase().trim();
 
   if (!e || e === '\xa0') {
     return "En camino";
+  }
+  if (e.includes("novedad") || e.includes("devoluc") || e.includes("devuelt") || e.includes("incidenci") || e.includes("cancelad") || e.includes("fallid")) {
+    return "Novedad";
   }
   if (e.includes("entregado")) {
     return "Entregado";

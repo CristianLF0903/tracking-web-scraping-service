@@ -5,7 +5,12 @@ import { VELOENVIOS_URL_BASE } from "../config/constants.js";
  * Normaliza el estado de la guía según el texto y la sección del timeline.
  */
 function normalizarEstadoVeloenvios(estadoTexto) {
-  const e = estadoTexto.toLowerCase();
+  const e = (estadoTexto || '').toLowerCase().trim();
+
+  // ── NOVEDAD ──
+  if (e.includes("novedad") || e.includes("devoluc") || e.includes("devuelt") || e.includes("incidenci") || e.includes("retenid") || e.includes("cancelad") || e.includes("fallid")) {
+    return "Novedad";
+  }
 
   // ── ENTREGA ──
   if (e.includes("entregada") || e.includes("entregado")) {

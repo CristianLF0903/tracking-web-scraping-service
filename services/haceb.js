@@ -5,7 +5,11 @@ import { HACEB_URL_BASE } from "../config/constants.js";
  * Normaliza el estado de Haceb (DispatchTrack).
  */
 function normalizarEstadoHaceb(estado) {
-  const e = estado.toLowerCase().trim();
+  const e = (estado || '').toLowerCase().trim();
+
+  if (e.includes("novedad") || e.includes("devoluc") || e.includes("devuelt") || e.includes("incidenci") || e.includes("cancelad") || e.includes("fallid")) {
+    return "Novedad";
+  }
 
   if (e.includes("registrado") || e.includes("preparando")) {
     return "Enviado";

@@ -2,7 +2,11 @@ import { launchBrowser } from "../utils/browser.js";
 import { ENVIA_URL_BASE } from "../config/constants.js";
 
 function normalizarEstadoEnvia(estado) {
-  const e = estado.toLowerCase();
+  const e = (estado || '').toLowerCase().trim();
+
+  if (e.includes("novedad") || e.includes("devoluc") || e.includes("devuelt") || e.includes("incidenci") || e.includes("retenid") || e.includes("cancelad") || e.includes("reprogramad") || e.includes("fallid")) {
+    return "Novedad";
+  }
 
   if (e.includes("entregamos") || e.includes("entregado")) {
     return "Entregado";

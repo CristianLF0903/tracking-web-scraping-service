@@ -2,7 +2,8 @@ import axios from 'axios';
 import { SERVIENTREGA_API_URL, MOCK_USER_ID, MOCK_COUNTRY_ID, LANGUAGE } from '../config/constants.js';
 
 function normalizarEstadoServientrega(estado) {
-    const e = estado.toLowerCase();
+    const e = (estado || '').toLowerCase().trim();
+    if (e.includes('novedad') || e.includes('devoluc') || e.includes('devuelt') || e.includes('inconsistenci') || e.includes('retenid') || e.includes('cancelad')) return 'Novedad';
     if (e.includes('en proceso') || e.includes('recolectado')) return 'Enviado';
     if (e.includes('entregado')) return 'Entregado';
     return 'En camino';

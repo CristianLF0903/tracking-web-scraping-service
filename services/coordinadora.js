@@ -2,7 +2,10 @@ import { launchBrowser } from "../utils/browser.js";
 import { COORDINADORA_URL_BASE } from "../config/constants.js";
 
 function normalizarEstadoCoordinadora(estado) {
-  const e = estado.toLowerCase();
+  const e = (estado || '').toLowerCase().trim();
+  if (e.includes("novedad") || e.includes("devoluc") || e.includes("devuelt") || e.includes("incidenci") || e.includes("retenid") || e.includes("cancelad") || e.includes("no entregad") || e.includes("fallid")) {
+    return "Novedad";
+  }
   if (e.includes("en terminal origen")) return "Enviado";
   if (e.includes("entregado")) return "Entregado";
 
@@ -11,7 +14,7 @@ function normalizarEstadoCoordinadora(estado) {
     return "En camino";
   }
 
-  return "En camino"; // Default por defecto según el patrón de otros servicios
+  return "En camino";
 }
 
 export async function consultarGuiaCoordinadora(guia) {

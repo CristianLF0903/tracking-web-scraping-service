@@ -5,7 +5,11 @@ import { TCC_URL_BASE } from "../config/constants.js";
  * Normaliza los estados de TCC desde 17track.net
  */
 function normalizarEstadoTCC(estado) {
-  const e = estado.toLowerCase().trim();
+  const e = (estado || '').toLowerCase().trim();
+
+  if (e.includes("novedad") || e.includes("devoluc") || e.includes("devuelt") || e.includes("incidenci") || e.includes("retenid") || e.includes("cancelad") || e.includes("fallid")) {
+    return "Novedad";
+  }
 
   if (e.includes("entregado")) {
     return "Entregado";

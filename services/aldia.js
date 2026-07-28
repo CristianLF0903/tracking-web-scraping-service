@@ -2,7 +2,8 @@ import axios from 'axios';
 import { ALDIA_URL_BASE } from '../config/constants.js';
 
 function normalizarEstadoAldia(estado) {
-    const e = estado.toLowerCase();
+    const e = (estado || '').toLowerCase().trim();
+    if (e.includes('novedad') || e.includes('devoluc') || e.includes('devuelt') || e.includes('retenid') || e.includes('inconveniente') || e.includes('cancelad')) return 'Novedad';
     if (e.includes('generada') || e.includes('registrada')) return 'Enviado';
     if (e.includes('entregado') || e.includes('cumplido')) return 'Entregado';
     return 'En camino';

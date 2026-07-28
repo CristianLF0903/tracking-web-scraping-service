@@ -5,7 +5,11 @@ import { TRANSPRENSA_URL_BASE } from "../config/constants.js";
  * Normaliza el estado de la guía de Transprensa.
  */
 function normalizarEstadoTransprensa(estado) {
-  const e = estado.toUpperCase().trim();
+  const e = (estado || '').toUpperCase().trim();
+
+  if (e.includes("NOVEDAD") || e.includes("DEVOLUC") || e.includes("DEVUELT") || e.includes("INCIDENCIA") || e.includes("RETENIDA") || e.includes("CANCELADA") || e.includes("FALLIDA")) {
+    return "Novedad";
+  }
 
   if (e.includes("DIGITADA") || e.includes("RECOLECTADA")) {
     return "Enviado";

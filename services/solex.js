@@ -6,11 +6,18 @@ const ESTADOS_MAP = {
     'GUIA EN VIAJE TRONCAL': 'En camino',
     'EN BODEGA DESTINO': 'En camino',
     'GUIA EN REPARTO': 'En camino',
-    'ENTREGA EXXE': 'Entregado'
+    'ENTREGA EXXE': 'Entregado',
+    'NOVEDAD': 'Novedad',
+    'DEVOLUCION': 'Novedad',
+    'CANCELADA': 'Novedad'
 };
 
 function normalizarEstado(estado) {
-    return ESTADOS_MAP[estado] || estado;
+    if (!estado) return 'En camino';
+    const e = estado.toUpperCase().trim();
+    if (ESTADOS_MAP[e]) return ESTADOS_MAP[e];
+    if (e.includes('NOVEDAD') || e.includes('DEVOLUCION') || e.includes('DEVUELT') || e.includes('CANCEL')) return 'Novedad';
+    return estado;
 }
 
 export async function consultarGuiaSolex(numeroGuia) {

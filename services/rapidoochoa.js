@@ -2,7 +2,11 @@ import { launchBrowser } from "../utils/browser.js";
 import { RAPIDOOCHOA_URL_BASE } from "../config/constants.js";
 
 function normalizarEstadoRapidoOchoa(estado) {
-  const e = estado.toUpperCase().trim();
+  const e = (estado || '').toUpperCase().trim();
+
+  if (e.includes("NOVEDAD") || e.includes("DEVOLUC") || e.includes("DEVUELT") || e.includes("RETENID") || e.includes("CANCELAD") || e.includes("FALLID")) {
+    return "Novedad";
+  }
 
   if (e === "GUIA ELABORADA") return "Enviado";
   if (e === "ENTREGADA" || e.includes("FACTURAR") || e.includes("FACTURADA"))
