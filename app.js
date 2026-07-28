@@ -2,6 +2,8 @@ import express from 'express';
 import cors from 'cors';
 import morgan from 'morgan';
 import trackingRoutes from './routes/tracking.js';
+import authRoutes from './routes/auth.js';
+import { verifyToken } from './middlewares/auth.js';
 
 const app = express();
 
@@ -12,7 +14,8 @@ app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
 // ─── Routes ───────────────────────────────────────────────────────────────────
-app.use('/api/tracking', trackingRoutes);
+app.use('/api/auth', authRoutes);
+app.use('/api/tracking', verifyToken, trackingRoutes);
 
 // ─── Health check ─────────────────────────────────────────────────────────────
 app.get('/health', (_req, res) => {

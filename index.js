@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import app from './app.js';
+import { isDebugMode } from './utils/browser.js';
 
 const PORT = process.env.PORT || 3000;
 
@@ -10,6 +11,11 @@ const server = app.listen(PORT, () => {
     const baseUrl = process.env.SERVICE_URL || `http://${host}:${port}`;
 
     console.log(`🚀 Servidor corriendo en ${baseUrl}`);
+    if (isDebugMode()) {
+        console.log(`🐛 Modo DEBUG activado: los navegadores se abrirán con interfaz gráfica (headless: false)`);
+    }
     console.log(`   Health check: ${baseUrl}/health`);
+    console.log(`   Auth API:     ${baseUrl}/api/auth/token`);
     console.log(`   Tracking API: ${baseUrl}/api/tracking`);
 });
+

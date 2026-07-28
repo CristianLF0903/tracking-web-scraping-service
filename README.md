@@ -79,6 +79,49 @@ npx playwright install firefox
 
 ---
 
+## 🔐 Autenticación JWT
+
+Todos los endpoints bajo `/api/tracking/*` están protegidos mediante **JWT (JSON Web Tokens)**.
+
+### 1. Obtener Token de Acceso
+
+```http
+POST /api/auth/token
+Content-Type: application/json
+
+{
+  "clientId": "tracking_admin",
+  "clientSecret": "tracking_secret_2026"
+}
+```
+
+**Respuesta de ejemplo (200 OK):**
+```json
+{
+  "success": true,
+  "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+  "tokenType": "Bearer",
+  "expiresIn": "24h"
+}
+```
+
+> **Configuración en `.env`:**
+> - `JWT_SECRET`: Clave secreta de firma.
+> - `API_CLIENT_ID`: ID del cliente permitido.
+> - `API_CLIENT_SECRET`: Secreto del cliente.
+> - `REQUIRE_AUTH`: `true` (por defecto) o `false` para desactivar la verificación en entornos locales.
+
+---
+
+### 2. Usar el Token en peticiones protegidas
+
+Incluir el token en la cabecera `Authorization`:
+```http
+Authorization: Bearer <TU_TOKEN_JWT>
+```
+
+---
+
 ## 📡 Endpoints
 
 ### Consultar una guía específica
@@ -88,13 +131,65 @@ GET /api/tracking/:guia/:transportadora
 ```
 
 **Transportadoras aceptadas:**
-`servientrega`, `aldia`, `solexapp`, `coordinadora`, `envia`, `rapidoochoa`, `tcc`, `veloenvios`, `transprensa`, `haceb`.
+`servientrega`, `aldia`, `solexapp`, `coordinadora`, `envia`, `rapidoochoa`, `tcc`, `veloenvios`, `transprensa`, `haceb`, `mabe`.
+
+---
+
+### Consultar guías por lote (Batch)
+
+```
+POST /api/tracking/batch
+```
+
+Procesa múltiples guías de diferentes transportadoras en paralelo con control de concurrencia.
+
+**Cuerpo de la petición (JSON):**
+```json
+{
+  "concurrency": 3,
+  "items": [
+    { "guia": "222602956225", "transportadora": "aldia" },
+    { "guia": "987654321", "transportadora": "servientrega" }
+  ]
+}
+```
+
+**Respuesta de ejemplo:**
+```json
+{
+  "success": true,
+  "total": 2,
+  "processed": 2,
+  "successful": 2,
+  "failed": 0,
+  "results": [
+    {
+      "guia": "222602956225",
+      "transportadora": "aldia",
+      "success": true,
+      "data": { ... }
+    },
+    {
+      "guia": "987654321",
+      "transportadora": "servientrega",
+      "success": true,
+      "data": { ... }
+    }
+  ]
+}
+```
 
 ---
 
 ## 🧪 Tests
 
 ```bash
+# Ejecutar en desarrollo
+pnpm run dev
+
+# Ejecutar en modo DEBUG (los navegadores de los scrapers se abrirán de forma visible)
+pnpm run debug
+
 # Ejecutar todos los tests
 pnpm test
 

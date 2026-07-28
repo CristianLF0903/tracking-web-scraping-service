@@ -1,9 +1,18 @@
 import { test as testAldia } from './test_aldia.js';
 import { test as testSolex } from './test_solex.js';
 import { test as testCoordinadora } from './test_coordinadora.js';
+import { testBatch } from './test_batch.js';
 
 async function runAllTests() {
     console.log('=== Running all tests ===\n');
+
+    try {
+        console.log('--- Running Batch Tests ---');
+        await testBatch();
+        console.log('✔ Batch Tests Completed\n');
+    } catch (error) {
+        console.error('✘ Batch Tests Failed:', error);
+    }
 
     try {
         console.log('--- Running Aldia Tests ---');
@@ -33,3 +42,4 @@ async function runAllTests() {
 }
 
 runAllTests();
+

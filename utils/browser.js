@@ -23,15 +23,28 @@ try {
 puppeteerExtra.use(StealthPlugin())
 
 /**
+ * Helper para verificar si la aplicación se ejecuta en modo Debug.
+ */
+export function isDebugMode() {
+	return (
+		process.env.DEBUG === 'true' ||
+		process.argv.includes('--debug') ||
+		process.argv.includes('debug')
+	)
+}
+
+/**
  * Lanza una instancia de navegador Puppeteer configurada según el entorno.
  */
 export async function launchBrowser(options = {}) {
+	const debug = isDebugMode()
 	// Always use local Puppeteer (or puppeteer-core in production).
 	const isProduction =
-		process.env.NODE_ENV === 'production' ||
-		process.env.VERCEL === '1' ||
-		process.env.AWS_EXECUTION_ENV ||
-		process.env.LAMBDA_TASK_ROOT
+		!debug &&
+		(process.env.NODE_ENV === 'production' ||
+			process.env.VERCEL === '1' ||
+			process.env.AWS_EXECUTION_ENV ||
+			process.env.LAMBDA_TASK_ROOT)
 
 	if (isProduction) {
 		try {
@@ -51,9 +64,17 @@ export async function launchBrowser(options = {}) {
 		}
 	}
 
-	console.log(`[Browser] Iniciando Puppeteer con Stealth...`)
+	const headlessValue = debug
+		? false
+		: options.headless !== undefined
+			? options.headless
+			: 'new'
+
+	console.log(
+		`[Browser] Iniciando Puppeteer con Stealth (headless: ${headlessValue})...`,
+	)
 	return await puppeteerExtra.launch({
-		headless: 'new',
+		headless: headlessValue,
 		args: [
 			'--no-sandbox',
 			'--disable-setuid-sandbox',
@@ -69,10 +90,17 @@ export async function launchBrowser(options = {}) {
  * Lanza una instancia de Camoufox o Playwright Firefox (mismo API)
  */
 export async function launchCamoufox(options = {}) {
-	const isHeadless = options.headless !== undefined ? options.headless : true
+	const debug = isDebugMode()
+	const isHeadless = debug
+		? false
+		: options.headless !== undefined
+			? options.headless
+			: true
 
 	if (Camoufox) {
-		console.log(`[Browser] Iniciando Camoufox (Playwright Stealth)...`)
+		console.log(
+			`[Browser] Iniciando Camoufox (Playwright Stealth, headless: ${isHeadless})...`,
+		)
 		try {
 			return await Camoufox({
 				headless: isHeadless,
@@ -87,9 +115,12 @@ export async function launchCamoufox(options = {}) {
 	}
 
 	// Respaldo a Playwright Firefox estándar (mismo API que Camoufox)
-	console.log(`[Browser] Iniciando Playwright Firefox...`)
+	console.log(
+		`[Browser] Iniciando Playwright Firefox (headless: ${isHeadless})...`,
+	)
 	return await playwright.firefox.launch({
 		headless: isHeadless,
 		...options,
 	})
 }
+
