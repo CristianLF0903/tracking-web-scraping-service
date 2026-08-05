@@ -1,4 +1,5 @@
-import 'dotenv/config';
+import dotenv from 'dotenv';
+dotenv.config({ path: '.env.local' });
 import app from './app.js';
 import { isDebugMode } from './utils/browser.js';
 

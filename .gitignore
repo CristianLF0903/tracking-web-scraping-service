@@ -1,5 +1,6 @@
 node_modules/
 .env
+.env.local
 assets/resultados.txt
 assets/test_export.txt
 assets/test_export_coordinadora.txt
