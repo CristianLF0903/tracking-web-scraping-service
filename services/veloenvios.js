@@ -1,4 +1,4 @@
-import { launchBrowser } from "../utils/browser.js";
+import { getSharedBrowser } from "../utils/browser.js";
 import { VELOENVIOS_URL_BASE } from "../config/constants.js";
 
 /**
@@ -31,11 +31,12 @@ function normalizarEstadoVeloenvios(estadoTexto) {
 }
 
 export async function consultarGuiaVeloenvios(guia) {
-  let browser = null;
+  let context = null;
 
   try {
-    browser = await launchBrowser();
-    const page = await browser.newPage();
+    const browser = await getSharedBrowser();
+    context = await browser.createBrowserContext();
+    const page = await context.newPage();
 
     await page.setUserAgent(
       "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
@@ -135,8 +136,7 @@ export async function consultarGuiaVeloenvios(guia) {
       };
     });
 
-    await browser.close();
-    browser = null;
+
 
     if (result && result.estadoOriginal) {
       const estadoNormalizado = normalizarEstadoVeloenvios(result.estadoOriginal);
@@ -155,8 +155,8 @@ export async function consultarGuiaVeloenvios(guia) {
     console.error(`Error consultando Veloenvios para la guía ${guia}:`, error.message);
     return null;
   } finally {
-    if (browser) {
-      await browser.close();
+    if (context) {
+      await context.close().catch(() => {});
     }
   }
 }

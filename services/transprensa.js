@@ -1,4 +1,4 @@
-import { launchCamoufox } from "../utils/browser.js";
+import { getSharedCamoufox } from "../utils/browser.js";
 import { TRANSPRENSA_URL_BASE } from "../config/constants.js";
 
 /**
@@ -24,14 +24,14 @@ function normalizarEstadoTransprensa(estado) {
 }
 
 export async function consultarGuiaTransprensa(guia) {
-  let browser = null;
+  let context = null;
 
   try {
     // Usamos Camoufox (Playwright) para máximo sigilo en Transprensa
-    browser = await launchCamoufox({ headless: true });
+    const browser = await getSharedCamoufox();
     
     // Crear un nuevo contexto y página
-    const context = await browser.newContext();
+    context = await browser.newContext();
     const page = await context.newPage();
 
     const url = `${TRANSPRENSA_URL_BASE}${guia}`;
@@ -71,8 +71,7 @@ export async function consultarGuiaTransprensa(guia) {
       });
     });
 
-    await browser.close();
-    browser = null;
+
 
     if (timelineData && timelineData.length > 0) {
       // El último item es el estado actual
@@ -96,8 +95,8 @@ export async function consultarGuiaTransprensa(guia) {
     console.error(`[Transprensa] Error consultando con Camoufox:`, error.message);
     return null;
   } finally {
-    if (browser) {
-      await browser.close();
+    if (context) {
+      await context.close().catch(() => {});
     }
   }
 }

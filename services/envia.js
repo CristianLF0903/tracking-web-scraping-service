@@ -1,4 +1,4 @@
-import { launchBrowser } from "../utils/browser.js";
+import { getSharedBrowser } from "../utils/browser.js";
 import { ENVIA_URL_BASE } from "../config/constants.js";
 
 function normalizarEstadoEnvia(estado) {
@@ -39,12 +39,13 @@ function normalizarEstadoEnvia(estado) {
 
 export async function consultarGuiaEnvia(guia) {
   const url = `${ENVIA_URL_BASE}${guia}`;
-  let browser = null;
+  let context = null;
 
   try {
-    browser = await launchBrowser();
+    const browser = await getSharedBrowser();
+    context = await browser.createBrowserContext();
 
-    const page = await browser.newPage();
+    const page = await context.newPage();
     await page.setUserAgent(
       "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
     );
@@ -118,8 +119,7 @@ export async function consultarGuiaEnvia(guia) {
       return null;
     });
 
-    await browser.close();
-    browser = null;
+
 
     if (trackingData && trackingData.estado) {
       const estadoNormalizado = normalizarEstadoEnvia(trackingData.estado);
@@ -154,8 +154,8 @@ export async function consultarGuiaEnvia(guia) {
     console.error(`Error consulting Envia guide ${guia}:`, error.message);
     return null;
   } finally {
-    if (browser) {
-      await browser.close();
+    if (context) {
+      await context.close().catch(() => {});
     }
   }
 }

@@ -80,6 +80,10 @@ export async function launchBrowser(options = {}) {
 			'--disable-setuid-sandbox',
 			'--disable-dev-shm-usage',
 			'--disable-blink-features=AutomationControlled',
+			'--disable-gpu',
+			'--no-zygote',
+			'--no-first-run',
+			'--disable-extensions',
 		],
 		defaultViewport: { width: 1920, height: 1080 },
 		...options,
@@ -123,4 +127,44 @@ export async function launchCamoufox(options = {}) {
 		...options,
 	})
 }
+
+let sharedBrowserPromise = null;
+let sharedCamoufoxPromise = null;
+
+export async function getSharedBrowser() {
+	if (sharedBrowserPromise) {
+		try {
+			const browser = await sharedBrowserPromise;
+			if (browser.isConnected()) {
+				return browser;
+			}
+		} catch (e) {
+			sharedBrowserPromise = null;
+		}
+	}
+	sharedBrowserPromise = launchBrowser().catch(err => {
+		sharedBrowserPromise = null;
+		throw err;
+	});
+	return sharedBrowserPromise;
+}
+
+export async function getSharedCamoufox() {
+	if (sharedCamoufoxPromise) {
+		try {
+			const browser = await sharedCamoufoxPromise;
+			if (browser.isConnected && browser.isConnected()) {
+				return browser;
+			}
+		} catch (e) {
+			sharedCamoufoxPromise = null;
+		}
+	}
+	sharedCamoufoxPromise = launchCamoufox().catch(err => {
+		sharedCamoufoxPromise = null;
+		throw err;
+	});
+	return sharedCamoufoxPromise;
+}
+
 

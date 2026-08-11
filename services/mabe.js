@@ -1,4 +1,4 @@
-import { launchBrowser } from "../utils/browser.js";
+import { getSharedBrowser } from "../utils/browser.js";
 import { MABE_URL_BASE } from "../config/constants.js";
 
 function normalizarEstadoMabe(estado) {
@@ -20,11 +20,12 @@ function normalizarEstadoMabe(estado) {
 }
 
 export async function consultarGuiaMabe(guia) {
-  let browser = null;
+  let context = null;
 
   try {
-    browser = await launchBrowser();
-    const page = await browser.newPage();
+    const browser = await getSharedBrowser();
+    context = await browser.createBrowserContext();
+    const page = await context.newPage();
 
     await page.setUserAgent(
       "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
@@ -94,8 +95,7 @@ export async function consultarGuiaMabe(guia) {
       };
     }, tablaSelector);
 
-    await browser.close();
-    browser = null;
+
 
     if (!resultado) {
       console.warn(`[Mabe] Sin resultados para pedido ${guia}`);
@@ -119,8 +119,8 @@ export async function consultarGuiaMabe(guia) {
     console.error(`[Mabe] Error consultando pedido ${guia}:`, error.message);
     return null;
   } finally {
-    if (browser) {
-      await browser.close();
+    if (context) {
+      await context.close().catch(() => {});
     }
   }
 }

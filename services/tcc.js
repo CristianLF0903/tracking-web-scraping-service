@@ -1,4 +1,4 @@
-import { launchBrowser } from "../utils/browser.js";
+import { getSharedBrowser } from "../utils/browser.js";
 import { TCC_URL_BASE } from "../config/constants.js";
 
 /**
@@ -27,12 +27,13 @@ function normalizarEstadoTCC(estado) {
  * @param {string} guia - Número de guía de TCC
  */
 export async function consultarGuiaTCC(guia) {
-  let browser = null;
+  let context = null;
 
   try {
     // Usar la utilidad estándar con Stealth
-    browser = await launchBrowser({ headless: true });
-    const page = await browser.newPage();
+    const browser = await getSharedBrowser();
+    context = await browser.createBrowserContext();
+    const page = await context.newPage();
     await page.setViewport({ width: 1920, height: 1080 });
 
     // Navegar directamente a la página de rastreo de la guía
@@ -106,9 +107,8 @@ export async function consultarGuiaTCC(guia) {
     await new Promise(resolve => setTimeout(resolve, 10000));
     return null;
   } finally {
-    if (browser) {
-      // Comentado para depuración manual si es necesario
-      await browser.close();
+    if (context) {
+      await context.close().catch(() => {});
     }
   }
 }

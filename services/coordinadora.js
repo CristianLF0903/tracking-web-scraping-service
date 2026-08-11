@@ -1,4 +1,4 @@
-import { launchBrowser } from "../utils/browser.js";
+import { getSharedBrowser } from "../utils/browser.js";
 import { COORDINADORA_URL_BASE } from "../config/constants.js";
 
 function normalizarEstadoCoordinadora(estado) {
@@ -19,12 +19,13 @@ function normalizarEstadoCoordinadora(estado) {
 
 export async function consultarGuiaCoordinadora(guia) {
   const url = `${COORDINADORA_URL_BASE}${guia}`;
-  let browser = null;
+  let context = null;
 
   try {
-    browser = await launchBrowser();
+    const browser = await getSharedBrowser();
+    context = await browser.createBrowserContext();
 
-    const page = await browser.newPage();
+    const page = await context.newPage();
     await page.setUserAgent(
       "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
     );
@@ -62,8 +63,7 @@ export async function consultarGuiaCoordinadora(guia) {
       };
     });
 
-    await browser.close();
-    browser = null;
+
 
     if (trackingData) {
       const estadoNormalizado = normalizarEstadoCoordinadora(
@@ -103,8 +103,8 @@ export async function consultarGuiaCoordinadora(guia) {
     );
     return null;
   } finally {
-    if (browser) {
-      await browser.close();
+    if (context) {
+      await context.close().catch(() => {});
     }
   }
 }

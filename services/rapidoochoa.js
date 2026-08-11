@@ -1,4 +1,4 @@
-import { launchBrowser } from "../utils/browser.js";
+import { getSharedBrowser } from "../utils/browser.js";
 import { RAPIDOOCHOA_URL_BASE } from "../config/constants.js";
 
 function normalizarEstadoRapidoOchoa(estado) {
@@ -16,12 +16,13 @@ function normalizarEstadoRapidoOchoa(estado) {
 }
 
 export async function consultarGuiaRapidoOchoa(guia) {
-  let browser = null;
+  let context = null;
 
   try {
-    browser = await launchBrowser();
+    const browser = await getSharedBrowser();
+    context = await browser.createBrowserContext();
 
-    const page = await browser.newPage();
+    const page = await context.newPage();
     await page.setUserAgent(
       "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
     );
@@ -85,8 +86,7 @@ export async function consultarGuiaRapidoOchoa(guia) {
       return { fecha, detalle };
     });
 
-    await browser.close();
-    browser = null;
+
 
     if (trackingData && trackingData.detalle) {
       const estadoNormalizado = normalizarEstadoRapidoOchoa(
@@ -108,8 +108,8 @@ export async function consultarGuiaRapidoOchoa(guia) {
     console.error(`Error consulting RapidoOchoa guide ${guia}:`, error.message);
     return null;
   } finally {
-    if (browser) {
-      await browser.close();
+    if (context) {
+      await context.close().catch(() => {});
     }
   }
 }

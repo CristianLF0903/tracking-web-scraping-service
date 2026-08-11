@@ -1,4 +1,4 @@
-import { launchBrowser } from "../utils/browser.js";
+import { getSharedBrowser } from "../utils/browser.js";
 import { HACEB_URL_BASE } from "../config/constants.js";
 
 /**
@@ -22,11 +22,12 @@ function normalizarEstadoHaceb(estado) {
 }
 
 export async function consultarGuiaHaceb(guia) {
-  let browser = null;
+  let context = null;
 
   try {
-    browser = await launchBrowser();
-    const page = await browser.newPage();
+    const browser = await getSharedBrowser();
+    context = await browser.createBrowserContext();
+    const page = await context.newPage();
 
     // Configurar User Agent para parecer un navegador real
     await page.setUserAgent(
@@ -47,7 +48,7 @@ export async function consultarGuiaHaceb(guia) {
 
     // Preparar captura de la nueva ventana ( DispatchTrack suele abrir una nueva pestaña)
     const popupPromise = new Promise((resolve) =>
-      browser.once("targetcreated", async (target) => {
+      context.once("targetcreated", async (target) => {
         const newPage = await target.page();
         resolve(newPage);
       })
@@ -98,8 +99,7 @@ export async function consultarGuiaHaceb(guia) {
       });
     });
 
-    await browser.close();
-    browser = null;
+
 
     if (timelineData && timelineData.length > 0) {
       // Buscar el último paso completado
@@ -125,8 +125,8 @@ export async function consultarGuiaHaceb(guia) {
     console.error(`[Haceb] Error consultando guía ${guia}:`, error.message);
     return null;
   } finally {
-    if (browser) {
-      await browser.close();
+    if (context) {
+      await context.close().catch(() => {});
     }
   }
 }
