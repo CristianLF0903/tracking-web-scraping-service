@@ -1,4 +1,5 @@
-import { getSharedBrowser } from "../utils/browser.js";
+import axios from "axios";
+import * as cheerio from "cheerio";
 import { ENVIA_URL_BASE } from "../config/constants.js";
 
 function normalizarEstadoEnvia(estado) {
@@ -37,125 +38,86 @@ function normalizarEstadoEnvia(estado) {
   return "En camino";
 }
 
-export async function consultarGuiaEnvia(guia) {
-  const url = `${ENVIA_URL_BASE}${guia}`;
-  let context = null;
+/**
+ * Extrae los eventos de tracking del HTML de Envía.
+ * Busca nodos de texto que matcheen dd/mm/yyyy y sube al contenedor
+ * más cercano que tenga un heading (h1-h6) + párrafo.
+ */
+function extraerEventos(html) {
+  const $ = cheerio.load(html);
+  const DATE_RE = /^\d{2}\/\d{2}\/\d{4}$/;
+  const clean = (txt) => (txt ? txt.trim().replace(/\s+/g, " ") : null);
 
-  try {
-    const browser = await getSharedBrowser();
-    context = await browser.createBrowserContext();
-
-    const page = await context.newPage();
-    await page.setUserAgent(
-      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+  const eventos = [];
+  $("*").each((_, el) => {
+    const directText = clean(
+      $(el).contents().filter((_, c) => c.type === "text").text(),
     );
+    if (!directText || !DATE_RE.test(directText)) return;
 
-    // Aumentamos el timeout y esperamos a que la red esté tranquila
-    await page.goto(url, {
-      waitUntil: "networkidle2",
-      timeout: 60000,
-    });
-
-    // Intentar cerrar popups agresivamente
-    await page
-      .evaluate(() => {
-        const closeSelectors = [
-          "button.close-popup",
-          ".modal-header .close",
-          ".close-modal",
-          "#modalDescuento .close",
-          '.modal [data-dismiss="modal"]',
-        ];
-        closeSelectors.forEach((sel) => {
-          const btn = document.querySelector(sel);
-          if (btn) btn.click();
+    let container = $(el);
+    for (let i = 0; i < 4 && container.length; i++) {
+      const heading = container.find("h1,h2,h3,h4,h5,h6").first();
+      if (heading.length) {
+        const desc = container.find("p").first();
+        eventos.push({
+          fecha: directText,
+          titulo: clean(heading.text()),
+          descripcion: desc.length ? clean(desc.text()) : null,
         });
-      })
-      .catch(() => {});
-
-    // Espera adicional para asegurar renderizado tras posibles cierres de modales
-    await new Promise((resolve) => setTimeout(resolve, 3000));
-
-    const trackingData = await page.evaluate(() => {
-      // Función auxiliar para limpiar texto
-      const clean = (txt) => (txt ? txt.trim().replace(/\s+/g, " ") : null);
-
-      // 1. Intentar con la línea de tiempo vertical (Lista de eventos en el lado derecho)
-      // Selector basado en la estructura observada en hub.envia.co
-      const verticalItems = document.querySelectorAll(
-        ".timeline-vertical .timeline-item, .v-timeline .v-timeline-item",
-      );
-      if (verticalItems.length > 0) {
-        const lastItem = verticalItems[0]; // El primero suele ser el más reciente
-        const estado =
-          lastItem.querySelector("h3, .title, strong")?.textContent;
-        const fecha = lastItem.querySelector(".date, .time")?.textContent;
-        if (estado) return { estado: clean(estado), fecha: clean(fecha) };
+        break;
       }
+      container = container.parent();
+    }
+  });
 
-      // 2. Intentar con los selectores del usuario para la línea horizontal
-      const horizontalSteps = document.querySelectorAll(
-        ".horizontal-timeline .timeline-step:not(.inactive)",
-      );
-      if (horizontalSteps.length > 0) {
-        const lastStep = horizontalSteps[horizontalSteps.length - 1];
-        const estado =
-          lastStep.querySelector(".tracking-number")?.textContent ||
-          lastStep.querySelector("p:last-child")?.textContent;
-        const fecha = lastStep.querySelector(
-          ".step-badge p:first-of-type",
-        )?.textContent;
-        if (estado) return { estado: clean(estado), fecha: clean(fecha) };
-      }
+  // Dedup (la página repite el estado actual en un stepper compacto sin <p>,
+  // que el filtro heading+<p> ya suele descartar; esto es por seguridad)
+  const vistos = new Set();
+  return eventos.filter((ev) => {
+    const key = `${ev.fecha}|${ev.titulo}`;
+    if (vistos.has(key)) return false;
+    vistos.add(key);
+    return true;
+  });
+}
 
-      // 3. Buscar en cualquier título de estado prominente
-      const mainStatus = document.querySelector(
-        ".status-title, .tracking-status h3",
-      );
-      if (mainStatus) {
-        return { estado: clean(mainStatus.textContent), fecha: null };
-      }
-
-      return null;
+export async function consultarGuiaEnvia(guia) {
+  try {
+    const { data: html } = await axios.get(`${ENVIA_URL_BASE}${guia}`, {
+      headers: {
+        "User-Agent":
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        "Accept-Language": "es-CO,es;q=0.9",
+      },
+      timeout: 15000,
+      validateStatus: (s) => s < 500, // manejar 404/guía inválida sin lanzar excepción
     });
 
+    const eventos = extraerEventos(html);
 
-
-    if (trackingData && trackingData.estado) {
-      const estadoNormalizado = normalizarEstadoEnvia(trackingData.estado);
-      return {
-        estadoActual: estadoNormalizado,
-        estadoOriginal: trackingData.estado,
-        fechaActualizacion: trackingData.fecha,
-        fechaEnvio: null,
-        fechaEntrega:
-          estadoNormalizado === "Entregado" ? trackingData.fecha : null,
-      };
-    } else {
-      const pageInfo = await page
-        .evaluate(() => {
-          return {
-            title: document.title,
-            bodyText: document.body.innerText.substring(0, 500),
-            hasError:
-              document.body.innerText.includes("not found") ||
-              document.body.innerText.includes("error"),
-          };
-        })
-        .catch(() => ({}));
-
+    if (eventos.length === 0) {
       console.warn(
-        `[Envia] No tracking details found for guide ${guia}. Page state:`,
-        pageInfo,
+        `[Envia] Sin eventos para guía ${guia}. Título página: ${cheerio.load(html)("title").text()}`,
       );
       return null;
     }
+
+    const ultimo = eventos[0];
+    const generado =
+      eventos.find((ev) => ev.titulo.toLowerCase().includes("generada")) ||
+      eventos[eventos.length - 1];
+    const estadoNormalizado = normalizarEstadoEnvia(ultimo.titulo);
+
+    return {
+      estadoActual: estadoNormalizado,
+      estadoOriginal: ultimo.titulo,
+      fechaActualizacion: ultimo.fecha,
+      fechaEnvio: generado.fecha,
+      fechaEntrega: estadoNormalizado === "Entregado" ? ultimo.fecha : null,
+    };
   } catch (error) {
-    console.error(`Error consulting Envia guide ${guia}:`, error.message);
+    console.error(`Error consultando guía Envia ${guia}:`, error.message);
     return null;
-  } finally {
-    if (context) {
-      await context.close().catch(() => {});
-    }
   }
 }
