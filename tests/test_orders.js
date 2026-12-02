@@ -48,6 +48,13 @@ async function testMongooseSchemas() {
     await validOrder.validate();
     assert.equal(validOrder.invoiceNumber, 'Sin facturar');
 
+    // deliveryMethod: default shipping, pickup válido, otro inválido
+    assert.equal(validOrder.deliveryMethod, 'shipping');
+    await new Order({ _id: '124', orderNumber: '#2', deliveryMethod: 'pickup' }).validate();
+    await assert.rejects(() =>
+        new Order({ _id: '125', orderNumber: '#3', deliveryMethod: 'otro' }).validate()
+    );
+
     // Canal inválido
     const invalidChannelOrder = new Order({
         _id: '123',
