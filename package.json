@@ -16,6 +16,7 @@
 		"test:tracking-sync": "node tests/test_tracking_sync.js",
 		"test:whatsapp": "node tests/test_whatsapp.js",
 		"test:notifications": "node tests/test_notifications.js",
+		"test:shopify-auth": "node tests/test_shopify_auth.js",
 		"migrate:billing": "node scripts/migrate-billing.js",
 		"migrate:shipments": "node scripts/migrate-shipments.js",
 		"seed:carriers": "node scripts/seed-carriers.js",
