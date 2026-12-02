@@ -69,8 +69,21 @@ await test('payload exacto pedido_enviado', () => {
     });
 });
 
+await test('payload pedido_novedad con company', () => {
+    const values = buildValues(order, { trackingNumber: 'ABC123', trackingCompany: 'Servientrega' });
+    const p = buildTemplatePayload({ to: '3001234567', tpl: DEFAULT_TEMPLATES.novelty, values });
+    assert.equal(p.template.name, 'pedido_novedad');
+    assert.equal(p.template.language.code, 'es_CO');
+    assert.deepEqual(p.template.components[0].parameters, [
+        { type: 'text', text: 'Ana Pérez', parameter_name: 'customer_name' },
+        { type: 'text', text: '1234', parameter_name: 'order_name' },
+        { type: 'text', text: 'ABC123', parameter_name: 'tracking_number' },
+        { type: 'text', text: 'Servientrega', parameter_name: 'company' },
+    ]);
+});
+
 await test('payload sin params omite components', () => {
-    const p = buildTemplatePayload({ to: '3001234567', tpl: DEFAULT_TEMPLATES.paid, values: {} });
+    const p = buildTemplatePayload({ to: '3001234567', tpl: { name: 'x', language: 'es', params: [], enabled: true }, values: {} });
     assert.equal('components' in p.template, false);
 });
 
@@ -87,7 +100,13 @@ await test('missingParams', () => {
     const v = buildValues(order, { trackingNumber: '' });
     assert.deepEqual(missingParams(DEFAULT_TEMPLATES.shipped, v), ['tracking_number']);
     assert.deepEqual(missingParams(DEFAULT_TEMPLATES.shipped, buildValues(order, fulfillment)), []);
-    assert.deepEqual(missingParams(DEFAULT_TEMPLATES.paid, {}), []);
+    const nv = buildValues(order, { trackingNumber: 'ABC123' });
+    assert.deepEqual(missingParams(DEFAULT_TEMPLATES.novelty, nv), ['company']);
+    assert.deepEqual(missingParams(DEFAULT_TEMPLATES.novelty, buildValues(order, null)), ['tracking_number', 'company']);
+    assert.deepEqual(
+        missingParams(DEFAULT_TEMPLATES.novelty, buildValues(order, { ...fulfillment, trackingCompany: 'Servientrega' })),
+        []
+    );
 });
 
 await test('isValidPhone', () => {
@@ -154,7 +173,8 @@ await test('getTemplateConfig sin BD devuelve defaults', async () => {
     clearTemplateCache();
     const cfg = await getTemplateConfig();
     assert.equal(cfg.shipped.name, 'pedido_enviado');
-    assert.equal(cfg.paid.enabled, false);
+    assert.equal(cfg.paid.name, 'pedido_pagado');
+    assert.equal(cfg.paid.enabled, true);
 });
 
 if (failed) {
