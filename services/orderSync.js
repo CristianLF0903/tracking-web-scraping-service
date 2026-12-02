@@ -455,9 +455,9 @@ export async function updateFulfillmentStatus(
         throw err;
     }
 
-    const query = mongoose.Types.ObjectId.isValid(fulfillmentIdentifier)
-        ? { _id: fulfillmentIdentifier }
-        : { shopifyFulfillmentId: String(fulfillmentIdentifier) };
+    const query = /^[a-f0-9]{24}$/i.test(String(fulfillmentIdentifier))
+        ? { _id: String(fulfillmentIdentifier) }
+        : { shopifyFulfillmentId: normalizeShopifyId(fulfillmentIdentifier) };
 
     const fulfillment = await Fulfillment.findOne(query);
     if (!fulfillment) {
