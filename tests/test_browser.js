@@ -1,4 +1,4 @@
-import { launchBrowser } from '../src/utils/browser.js';
+import { launchBrowser } from '../utils/browser.js';
 
 async function testBrowser() {
     console.log('--- Probando utilidad de navegador ---');

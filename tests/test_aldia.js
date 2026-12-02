@@ -1,4 +1,4 @@
-import { consultarGuiaAldia } from '../src/services/aldia.js';
+import { consultarGuiaAldia } from '../services/aldia.js';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
 

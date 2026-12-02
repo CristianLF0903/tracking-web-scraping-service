@@ -1,5 +1,5 @@
-import { consultarGuiaSolex } from '../src/services/solex.js';
-import { exportToTxt } from '../src/utils/fileUtils.js';
+import { consultarGuiaSolex } from '../services/solex.js';
+import { exportToTxt } from '../utils/fileUtils.js';
 import path from 'path';
 import { fileURLToPath } from 'url';
 

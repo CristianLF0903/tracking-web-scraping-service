@@ -1,5 +1,5 @@
-import { consultarGuiaCoordinadora } from '../src/services/coordinadora.js';
-import { exportToTxt } from '../src/utils/fileUtils.js';
+import { consultarGuiaCoordinadora } from '../services/coordinadora.js';
+import { exportToTxt } from '../utils/fileUtils.js';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
