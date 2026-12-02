@@ -63,6 +63,10 @@ router.get('/', async (req, res) => {
             orderQuery.channel = String(channel);
         }
 
+        if (req.query.deliveryMethod && ['shipping', 'pickup'].includes(String(req.query.deliveryMethod))) {
+            orderQuery.deliveryMethod = String(req.query.deliveryMethod);
+        }
+
         if (invoiceStatus === 'sin_facturar') {
             orderQuery.invoiceNumber = 'Sin facturar';
         } else if (invoiceStatus === 'facturado') {

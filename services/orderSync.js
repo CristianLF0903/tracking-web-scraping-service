@@ -117,9 +117,26 @@ export async function syncOrderFromShopify(
     const billing = shopifyOrder.billing_address || {};
     const shipping = shopifyOrder.shipping_address || {};
 
+    let deliveryMethod = 'shipping';
+    let deliveryLookupFailed = false;
+    try {
+        const dm = await shopifyClient.getOrderDeliveryMethod(orderId);
+        if (dm === 'pickup' || dm === 'shipping') deliveryMethod = dm;
+    } catch (err) {
+        deliveryLookupFailed = true;
+        console.warn(`No se pudo obtener deliveryMethod de la orden ${orderId}: ${err.message}`);
+        // Conservar el valor almacenado; solo una orden nueva usa 'shipping' por defecto.
+        const stored = await Order.findById(orderId).select('deliveryMethod').lean();
+        if (stored?.deliveryMethod === 'pickup' || stored?.deliveryMethod === 'shipping') {
+            deliveryMethod = stored.deliveryMethod;
+        }
+    }
+    const isPickup = deliveryMethod === 'pickup';
+
     const orderPayload = {
         orderNumber: shopifyOrder.name || `#${orderId}`,
         channel,
+        deliveryMethod,
         financialStatus: shopifyOrder.financial_status || '',
         total: Number(shopifyOrder.total_price_set?.shop_money?.amount ?? shopifyOrder.total_price ?? 0),
         discount: Number(
@@ -199,7 +216,21 @@ export async function syncOrderFromShopify(
         }
     } else {
         const prevInvoice = orderDoc.invoiceNumber;
+        const prevDeliveryMethod = orderDoc.deliveryMethod || 'shipping';
         Object.assign(orderDoc, orderPayload);
+
+        if (!deliveryLookupFailed && prevDeliveryMethod !== deliveryMethod) {
+            eventsCreated.push(
+                await recordEvent({
+                    orderId,
+                    type: 'ORDER_UPDATED',
+                    field: 'deliveryMethod',
+                    previousValue: prevDeliveryMethod,
+                    newValue: deliveryMethod,
+                    source,
+                })
+            );
+        }
 
         if (
             invoiceNumber &&
@@ -234,7 +265,28 @@ export async function syncOrderFromShopify(
     const existingFuls = await Fulfillment.find({ orderId }).sort({ createdAt: 1 });
 
     if (physicalFulfillments.length === 0) {
-        if (existingFuls.length === 0) {
+        if (isPickup) {
+            // Retiro en tienda: sin placeholder "Preparando". Eliminar los previos.
+            // Si la consulta falla no se toca nada.
+            const placeholders = deliveryLookupFailed
+                ? []
+                : existingFuls.filter((f) => f.shopifyFulfillmentId === null && f.status === 'Preparando');
+            for (const ph of placeholders) {
+                await Fulfillment.deleteOne({ _id: ph._id });
+                eventsCreated.push(
+                    await recordEvent({
+                        orderId,
+                        fulfillmentId: ph._id,
+                        type: 'FULFILLMENT_UPDATED',
+                        field: 'deliveryMethod',
+                        previousValue: 'shipping',
+                        newValue: 'pickup',
+                        source,
+                        metadata: { removed: true, reason: 'pickup_order' },
+                    })
+                );
+            }
+        } else if (existingFuls.length === 0) {
             const pendingFul = await Fulfillment.create({
                 orderId,
                 shopifyFulfillmentId: null,

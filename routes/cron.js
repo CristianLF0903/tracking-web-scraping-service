@@ -22,7 +22,19 @@ router.get('/complete-orders', async (req, res) => {
             { $sort: { last: 1 } },
             { $limit: limit },
         ]);
-        const batchIds = batch.map((b) => b._id);
+        const allBatchIds = batch.map((b) => b._id);
+        const pickupIds = new Set(
+            (await Order.find({ _id: { $in: allBatchIds }, deliveryMethod: 'pickup' }).distinct('_id')).map(String)
+        );
+        const batchIds = allBatchIds.filter((id) => !pickupIds.has(String(id)));
+        if (pickupIds.size > 0) {
+            // Rotar fuera de la cola: no se sincronizan, solo se marcan como consultadas
+            await Fulfillment.updateMany(
+                { orderId: { $in: [...pickupIds] }, status: 'Preparando' },
+                { $set: { lastShopifyCheckAt: new Date() } },
+                { timestamps: false }
+            ).catch((e) => console.error('Error marcando lastShopifyCheckAt (pickup):', e.message));
+        }
 
         const [pendingCount] = await Fulfillment.aggregate([
             { $match: { status: 'Preparando' } },

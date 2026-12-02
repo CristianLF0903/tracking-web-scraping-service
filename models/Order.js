@@ -35,6 +35,7 @@ const orderSchema = new mongoose.Schema(
             default: 'pedidos_online',
             index: true,
         },
+        deliveryMethod: { type: String, enum: ['shipping', 'pickup'], default: 'shipping', index: true },
         invoiceNumber: { type: String, default: 'Sin facturar', index: true },
         invoicedAt: { type: Date, default: null },
         invoiceCheckedAt: { type: Date, default: null }, // última vez que el cron revisó la factura (rotación)
