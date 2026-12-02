@@ -3,7 +3,10 @@ import cors from 'cors';
 import morgan from 'morgan';
 import trackingRoutes from './routes/tracking.js';
 import authRoutes from './routes/auth.js';
-import { verifyToken } from './middlewares/auth.js';
+import ordersRoutes from './routes/orders.js';
+import fulfillmentsRoutes from './routes/fulfillments.js';
+import { verifyToken, verifyTokenOrApiKey } from './middlewares/auth.js';
+import { ensureDBConnection } from './lib/mongodb.js';
 
 const app = express();
 
@@ -16,6 +19,8 @@ app.use(express.urlencoded({ extended: true }));
 // ─── Routes ───────────────────────────────────────────────────────────────────
 app.use('/api/auth', authRoutes);
 app.use('/api/tracking', verifyToken, trackingRoutes);
+app.use('/api/orders', verifyTokenOrApiKey, ensureDBConnection, ordersRoutes);
+app.use('/api/fulfillments', verifyTokenOrApiKey, ensureDBConnection, fulfillmentsRoutes);
 
 // ─── Health check ─────────────────────────────────────────────────────────────
 app.get('/health', (_req, res) => {
