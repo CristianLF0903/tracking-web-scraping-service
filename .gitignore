@@ -12,3 +12,11 @@ yarn-error.log*
 .DS_Store
 Thumbs.db
 LLMs/
+# Agent / AI tooling (never commit)
+.claude/
+CLAUDE.md
+CLAUDE.local.md
+AGENTS.md
+.gemini/
+.agents/
+graphify-out/
