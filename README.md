@@ -219,6 +219,20 @@ Envío de mensajes (WhatsApp Cloud API) según el estado del pedido. Variables d
 
 Plantillas: `pnpm seed:whatsapp` las siembra sin sobrescribir las existentes. Se editan en MongoDB Atlas, colección `whatsapp_templates`, con los campos `key`, `name`, `language`, `params` y `enabled`. Una plantilla con `enabled: false` no envía mensajes.
 
+## 🔐 Instalación de la app de Shopify (OAuth)
+
+La app es una custom app de Partners instalada en una tienda fuera de la organización, por lo que no existe un token `shpat_` estático. Se usa OAuth con tokens offline con expiración.
+
+1. Definir `SHOPIFY_STORE`, `SHOPIFY_CLIENT_ID` y `SHOPIFY_CLIENT_SECRET` (y opcionalmente `SHOPIFY_APP_URL`).
+2. Ejecutar `shopify app deploy` para publicar `application_url` y `redirect_urls`.
+3. Abrir `/api/shopify/install` en el navegador y aprobar la instalación.
+4. Los tokens se guardan en MongoDB (colección `shopify_sessions`) y se refrescan automáticamente (el access token dura 1 hora; el refresh token rota en cada refresco).
+5. Si el refresh token muere (90 días sin uso o respuesta 401), volver a abrir `/api/shopify/install`.
+
+`SHOPIFY_ADMIN_ACCESS_TOKEN` queda como override legacy: si está definido se usa y se omite OAuth.
+
+Nota: una custom app de Partners fuera de la organización requiere allowlist de IPs en Shopify (ASN 14618, 16509, United States).
+
 ## 🚚 Diccionario de transportadoras
 
 Colección `carriers` en MongoDB. `key` es el dominio sin TLD en minúsculas. `pnpm seed:carriers` la siembra sin sobrescribir ediciones manuales. Se cachea 5 minutos (`CARRIERS_CACHE_TTL_MS`, 300000 ms).
