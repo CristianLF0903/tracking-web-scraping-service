@@ -4,7 +4,7 @@
 
 client_id = "853c566ea4e61323b051ba0cf83ff061"
 name = "tracking-madecentro"
-application_url = "https://tracking-web-scraping-service.vercel.app"
+application_url = "https://tracking-web-scraping-service.vercel.app/api/shopify/install"
 embedded = false
 
 [access_scopes]
@@ -12,7 +12,10 @@ embedded = false
 scopes = "read_orders,read_products,read_fulfillments,write_fulfillments,read_merchant_managed_fulfillment_orders,write_merchant_managed_fulfillment_orders"
 
 [auth]
-redirect_urls = [ "https://shopify.dev/apps/default-app-home/api/auth" ]
+redirect_urls = [
+  "https://tracking-web-scraping-service.vercel.app/api/shopify/callback",
+  "https://tracking-web-scraping-service-git-dev-tianlons-projects.vercel.app/api/shopify/callback"
+]
 
 [webhooks]
 api_version = "2027-01"

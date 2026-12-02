@@ -6,6 +6,7 @@ import authRoutes from './routes/auth.js';
 import ordersRoutes from './routes/orders.js';
 import fulfillmentsRoutes from './routes/fulfillments.js';
 import cronRoutes from './routes/cron.js';
+import shopifyAuthRoutes from './routes/shopifyAuth.js';
 import { verifyCronSecret, verifyToken, verifyTokenOrApiKey } from './middlewares/auth.js';
 import { ensureDBConnection } from './lib/mongodb.js';
 
@@ -22,6 +23,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/tracking', verifyToken, trackingRoutes);
 app.use('/api/orders', verifyTokenOrApiKey, ensureDBConnection, ordersRoutes);
 app.use('/api/fulfillments', verifyTokenOrApiKey, ensureDBConnection, fulfillmentsRoutes);
+app.use('/api/shopify', ensureDBConnection, shopifyAuthRoutes);
 app.use('/api/cron', verifyCronSecret, ensureDBConnection, cronRoutes);
 
 // ─── Health check ─────────────────────────────────────────────────────────────
