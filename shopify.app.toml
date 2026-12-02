@@ -11,7 +11,8 @@ embedded = false
 automatically_update_urls_on_dev = false
 
 [access_scopes]
-scopes = "read_orders,read_products,read_fulfillments,write_fulfillments"
+# read/write_merchant_managed_fulfillment_orders: fulfillmentCreate y fulfillmentTrackingInfoUpdate (carga de guías, ej. Exxe)
+scopes = "read_orders,read_products,read_fulfillments,write_fulfillments,read_merchant_managed_fulfillment_orders,write_merchant_managed_fulfillment_orders"
 
 [webhooks]
 api_version = "2025-01"
