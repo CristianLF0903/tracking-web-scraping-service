@@ -64,13 +64,13 @@ function mapFulfillmentLineItems(lineItems = [], lookup) {
     });
 }
 
-function extractFulfillmentTracking(sf) {
+async function extractFulfillmentTracking(sf) {
     const tNums = Array.isArray(sf?.tracking_numbers) ? sf.tracking_numbers : [];
     const tUrls = Array.isArray(sf?.tracking_urls) ? sf.tracking_urls : [];
     const trackingNumber = String(sf?.tracking_number || tNums[0] || '').trim();
     const trackingUrl = String(sf?.tracking_url || tUrls[0] || '').trim();
     const trackingCompany =
-        getTrackingCompany(trackingUrl) || String(sf?.tracking_company || '').trim();
+        (await getTrackingCompany(trackingUrl)) || String(sf?.tracking_company || '').trim();
     const hasCompleteGuide = Boolean(trackingNumber && trackingUrl && trackingCompany);
 
     return {
@@ -312,7 +312,7 @@ export async function syncOrderFromShopify(
 
         for (const sf of physicalFulfillments) {
             const sfId = String(sf.id);
-            const tracking = extractFulfillmentTracking(sf);
+            const tracking = await extractFulfillmentTracking(sf);
             const targetStatus = tracking.hasCompleteGuide ? 'Enviado' : 'Preparando';
             const fulProducts = mapFulfillmentLineItems(sf.line_items || [], productLookup);
             const fulCreatedAt = sf.created_at ? new Date(sf.created_at) : null;

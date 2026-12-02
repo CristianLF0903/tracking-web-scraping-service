@@ -1,7 +1,7 @@
 import Fulfillment, { FULFILLMENT_STATUSES } from '../models/Fulfillment.js';
 import Order from '../models/Order.js';
 import { updateFulfillmentStatus } from './orderSync.js';
-import { consultarPorTransportadora, resolveCarrierKey, carrierGroup } from './trackingDispatcher.js';
+import { consultarPorTransportadora, resolveScraperKey, carrierGroup } from './trackingDispatcher.js';
 
 export const STATUS_RANK = { Preparando: 0, Enviado: 1, 'En camino': 2, Novedad: 2, Entregado: 3 };
 
@@ -83,15 +83,16 @@ export async function runTrackingSync({ group = 'http', budgetMs, limit } = {}) 
         .limit(500)
         .lean();
     if (unclassified.length) {
-        const ops = unclassified.map((d) => {
-            const k = resolveCarrierKey(d.trackingCompany, d.trackingUrl);
-            return {
+        const ops = [];
+        for (const d of unclassified) {
+            const k = await resolveScraperKey(d.trackingCompany, d.trackingUrl);
+            ops.push({
                 updateOne: {
                     filter: { _id: d._id },
                     update: { $set: { trackingCarrierKey: k, trackingGroup: k ? carrierGroup(k) || 'none' : 'none' } },
                 },
-            };
-        });
+            });
+        }
         await Fulfillment.bulkWrite(ops, { ordered: false, timestamps: false });
     }
     summary.noScraper = await Fulfillment.countDocuments({ ...activeFilter, trackingGroup: 'none' });
@@ -111,7 +112,7 @@ export async function runTrackingSync({ group = 'http', budgetMs, limit } = {}) 
     const queue = [];
     for (const f of candidates) {
         // trackingCompany/trackingUrl pueden cambiar: recomputa y corrige la clave guardada.
-        const key = resolveCarrierKey(f.trackingCompany, f.trackingUrl);
+        const key = await resolveScraperKey(f.trackingCompany, f.trackingUrl);
         const newGroup = key ? carrierGroup(key) || 'none' : 'none';
         if ((key || null) !== (f.trackingCarrierKey || null) || newGroup !== f.trackingGroup) {
             await Fulfillment.updateOne(

@@ -9,6 +9,7 @@ import { consultarGuiaVeloenvios } from './veloenvios.js';
 import { consultarGuiaTransprensa } from './transprensa.js';
 import { consultarGuiaHaceb } from './haceb.js';
 import { consultarGuiaMabe } from './mabe.js';
+import { getCarrierDictionary, resolveCarrierFromUrl } from '../lib/carriers.js';
 
 export const TRANSPORTADORAS_VALIDAS = [
     'servientrega', 'aldia', 'solexapp', 'coordinadora', 'envia',
@@ -85,6 +86,24 @@ export function resolveCarrierKey(trackingCompany, trackingUrl) {
     } catch {
         return null;
     }
+}
+
+// Prefiere el diccionario (BD): 1) por URL, 2) por nombre, 3) palabras clave.
+export async function resolveScraperKey(trackingCompany, trackingUrl) {
+    try {
+        const byUrl = await resolveCarrierFromUrl(trackingUrl);
+        // Coincidencia en el diccionario es definitiva: scraperKey null => sin scraper (no usar palabras clave).
+        if (byUrl) return byUrl.scraperKey || null;
+        const norm = normalizeKey(trackingCompany);
+        if (norm) {
+            const dict = await getCarrierDictionary();
+            const byName = dict.find((c) => normalizeKey(c.name) === norm);
+            if (byName) return byName.scraperKey || null;
+        }
+    } catch (err) {
+        console.warn(`resolveScraperKey: ${err.message}`);
+    }
+    return resolveCarrierKey(trackingCompany, trackingUrl);
 }
 
 export function carrierGroup(key) {
