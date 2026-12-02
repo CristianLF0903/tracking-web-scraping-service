@@ -13,10 +13,11 @@
 		"test:auth": "node tests/test_auth.js",
 		"test:orders": "node tests/test_orders.js",
 		"test:carriers": "node tests/test_carriers.js",
-		"test:tracking-sync": "node tests/test_tracking_sync.js",
+		"test:tracking-sync": "node tests/test_tracking_sync.js",
 		"migrate:billing": "node scripts/migrate-billing.js",
 		"migrate:shipments": "node scripts/migrate-shipments.js",
-		"seed:carriers": "node scripts/seed-carriers.js"
+		"seed:carriers": "node scripts/seed-carriers.js",
+		"seed:whatsapp": "node scripts/seed-whatsapp-templates.js"
 	},
 	"keywords": [],
 	"author": "",

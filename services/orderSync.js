@@ -10,6 +10,7 @@ import {
     toTitleCase,
 } from '../lib/carriers.js';
 import * as defaultShopifyClient from '../lib/shopify.js';
+import { enqueueNotification, triggersForTransition } from './notifications.js';
 
 function parseTags(rawTags) {
     if (Array.isArray(rawTags)) {
@@ -175,6 +176,7 @@ export async function syncOrderFromShopify(
         },
         products,
         tags,
+        cancelledAt: shopifyOrder.cancelled_at ? new Date(shopifyOrder.cancelled_at) : null,
     };
 
     const eventsCreated = [];
@@ -213,6 +215,7 @@ export async function syncOrderFromShopify(
                     source,
                 })
             );
+            await enqueueNotification({ trigger: 'invoice', orderId });
         }
     } else {
         const prevInvoice = orderDoc.invoiceNumber;
@@ -249,6 +252,7 @@ export async function syncOrderFromShopify(
                     source,
                 })
             );
+            await enqueueNotification({ trigger: 'invoice', orderId });
         }
 
         await orderDoc.save();
@@ -355,6 +359,11 @@ export async function syncOrderFromShopify(
                             },
                         })
                     );
+                    await enqueueNotification({
+                        trigger: 'shipped',
+                        orderId,
+                        fulfillmentId: existingReal._id,
+                    });
                 } else if (prevTracking !== existingReal.trackingNumber) {
                     eventsCreated.push(
                         await recordEvent({
@@ -413,6 +422,14 @@ export async function syncOrderFromShopify(
                     );
                 }
 
+                if (targetStatus === 'Enviado') {
+                    await enqueueNotification({
+                        trigger: 'shipped',
+                        orderId,
+                        fulfillmentId: placeholder._id,
+                    });
+                }
+
                 placeholder = null;
             } else {
                 const createdFul = await Fulfillment.create({
@@ -442,6 +459,14 @@ export async function syncOrderFromShopify(
                         },
                     })
                 );
+
+                if (targetStatus === 'Enviado') {
+                    await enqueueNotification({
+                        trigger: 'shipped',
+                        orderId,
+                        fulfillmentId: createdFul._id,
+                    });
+                }
             }
         }
     }
@@ -488,6 +513,7 @@ export async function syncInvoiceForOrder(
         newValue: invoiceNumber,
         source,
     });
+    await enqueueNotification({ trigger: 'invoice', orderId: cleanId });
 
     return { orderId: cleanId, updated: true, previousValue, invoiceNumber, event };
 }
@@ -521,29 +547,53 @@ export async function updateFulfillmentStatus(
     const previousStatus = fulfillment.status;
     const statusChanged = previousStatus !== status;
 
-    fulfillment.status = status;
+    let parsedUpdateAt = null;
     if (lastCarrierUpdateAt) {
         const parsedDate = new Date(lastCarrierUpdateAt);
         if (!Number.isNaN(parsedDate.getTime())) {
-            fulfillment.lastCarrierUpdateAt = parsedDate;
+            parsedUpdateAt = parsedDate;
         }
     }
-    if (estadoOriginal) {
-        fulfillment.lastCarrierOriginalStatus = String(estadoOriginal);
-    }
 
-    await fulfillment.save();
+    let current = fulfillment;
+    if (statusChanged) {
+        // Transición atómica: solo gana quien encuentre el estado previo.
+        const setFields = { status };
+        if (parsedUpdateAt) setFields.lastCarrierUpdateAt = parsedUpdateAt;
+        if (estadoOriginal) setFields.lastCarrierOriginalStatus = String(estadoOriginal);
+        const updated = await Fulfillment.findOneAndUpdate(
+            { _id: fulfillment._id, status: previousStatus },
+            { $set: setFields, $inc: { noveltySeq: status === 'Novedad' ? 1 : 0 } },
+            { new: true }
+        );
+        if (!updated) {
+            return {
+                fulfillment,
+                statusChanged: false,
+                previousStatus,
+                event: null,
+                shopifySync: 'skipped',
+                raced: true,
+            };
+        }
+        current = updated;
+    } else {
+        current.status = status;
+        if (parsedUpdateAt) current.lastCarrierUpdateAt = parsedUpdateAt;
+        if (estadoOriginal) current.lastCarrierOriginalStatus = String(estadoOriginal);
+        await current.save();
+    }
 
     // Push a Shopify (best-effort): un fallo no revierte la BD ni falla la solicitud.
     let shopifySync = 'skipped';
     const shopifyEventStatus = defaultShopifyClient.mapStatusToShopifyEvent(status);
-    if (statusChanged && fulfillment.shopifyFulfillmentId && shopifyEventStatus) {
+    if (statusChanged && current.shopifyFulfillmentId && shopifyEventStatus) {
         try {
-            const happenedAtIso = fulfillment.lastCarrierUpdateAt
-                ? new Date(fulfillment.lastCarrierUpdateAt).toISOString()
+            const happenedAtIso = current.lastCarrierUpdateAt
+                ? new Date(current.lastCarrierUpdateAt).toISOString()
                 : new Date().toISOString();
             await defaultShopifyClient.createFulfillmentEvent(
-                fulfillment.shopifyFulfillmentId,
+                current.shopifyFulfillmentId,
                 shopifyEventStatus,
                 happenedAtIso
             );
@@ -551,7 +601,7 @@ export async function updateFulfillmentStatus(
         } catch (err) {
             shopifySync = `failed:${err.message}`;
             console.warn(
-                `[orderSync] No se pudo enviar evento a Shopify (fulfillment ${fulfillment.shopifyFulfillmentId}): ${err.message}`
+                `[orderSync] No se pudo enviar evento a Shopify (fulfillment ${current.shopifyFulfillmentId}): ${err.message}`
             );
         }
     }
@@ -559,8 +609,8 @@ export async function updateFulfillmentStatus(
     let event = null;
     if (statusChanged || estadoOriginal) {
         event = await recordEvent({
-            orderId: fulfillment.orderId,
-            fulfillmentId: fulfillment._id,
+            orderId: current.orderId,
+            fulfillmentId: current._id,
             type: statusChanged ? 'STATUS_CHANGED' : 'FULFILLMENT_UPDATED',
             field: 'status',
             previousValue: previousStatus,
@@ -569,12 +619,23 @@ export async function updateFulfillmentStatus(
             metadata: {
                 ...metadata,
                 estadoOriginal: estadoOriginal || undefined,
-                trackingNumber: fulfillment.trackingNumber,
-                trackingCompany: fulfillment.trackingCompany,
+                trackingNumber: current.trackingNumber,
+                trackingCompany: current.trackingCompany,
                 shopifySync,
             },
         });
     }
 
-    return { fulfillment, statusChanged, previousStatus, event, shopifySync };
+    if (statusChanged) {
+        for (const trigger of triggersForTransition(previousStatus, status)) {
+            await enqueueNotification({
+                trigger,
+                orderId: current.orderId,
+                fulfillmentId: current._id,
+                noveltySeq: current.noveltySeq,
+            });
+        }
+    }
+
+    return { fulfillment: current, statusChanged, previousStatus, event, shopifySync };
 }

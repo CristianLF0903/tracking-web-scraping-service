@@ -4,6 +4,7 @@ import Fulfillment from '../models/Fulfillment.js';
 import Event from '../models/Event.js';
 import { normalizeShopifyId } from '../lib/carriers.js';
 import { syncOrderFromShopify } from '../services/orderSync.js';
+import { enqueueNotification, dispatchByKey, dedupeKeyFor } from '../services/notifications.js';
 
 const router = Router();
 
@@ -21,12 +22,30 @@ router.post('/receive', async (req, res) => {
 
     try {
         const result = await syncOrderFromShopify(rawOrderId, { source: 'shopify_flow' });
+
+        // Notificación de pago: nunca debe romper la respuesta
+        let notification;
+        try {
+            if (result.order?.financialStatus === 'paid') {
+                const orderId = String(result.order._id ?? result.order.id ?? normalizeShopifyId(rawOrderId));
+                const enq = await enqueueNotification({ trigger: 'paid', orderId });
+                const sent = await dispatchByKey(dedupeKeyFor({ trigger: 'paid', orderId }), { timeoutMs: 8000 });
+                notification = { enqueue: enq, dispatch: sent };
+            } else {
+                notification = { skipped: 'not_paid' };
+            }
+        } catch (e) {
+            console.error('Error notificando pago:', e.message);
+            notification = { error: e.message };
+        }
+
         return res.status(200).json({
             success: true,
             data: {
                 order: result.order,
                 fulfillments: result.fulfillments,
                 eventsCreatedCount: result.eventsCreated.length,
+                notification,
             },
         });
     } catch (error) {

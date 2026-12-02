@@ -205,6 +205,20 @@ node tests/test_veloenvios.js
 - **Camoufox**: Implementado específicamente para **Transprensa** debido a sus estrictas políticas de seguridad.
 - **Arquitectura**: Cada servicio es independiente y devuelve un formato estandarizado para facilitar la integración.
 
+---
+
+## 💬 Notificaciones WhatsApp
+
+Envío de mensajes (WhatsApp Cloud API) según el estado del pedido. Variables de entorno:
+
+- `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_API_VERSION` (por defecto `v25.0`)
+- `WHATSAPP_TRACKING_URL`: enlace de seguimiento enviado al cliente
+- `WHATSAPP_MAX_PER_RUN` (50): máximo de mensajes por corrida
+- `NOTIFY_MAX_AGE_HOURS` (48): edad máxima de un evento para notificarlo
+- `WHATSAPP_TEMPLATES_CACHE_TTL_MS` (300000): caché de plantillas
+
+Plantillas: `pnpm seed:whatsapp` las siembra sin sobrescribir las existentes. Se editan en MongoDB Atlas, colección `whatsapp_templates`, con los campos `key`, `name`, `language`, `params` y `enabled`. Una plantilla con `enabled: false` no envía mensajes.
+
 ## 🚚 Diccionario de transportadoras
 
 Colección `carriers` en MongoDB. `key` es el dominio sin TLD en minúsculas. `pnpm seed:carriers` la siembra sin sobrescribir ediciones manuales. Se cachea 5 minutos (`CARRIERS_CACHE_TTL_MS`, 300000 ms).

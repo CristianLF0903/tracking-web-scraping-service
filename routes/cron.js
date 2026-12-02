@@ -3,11 +3,24 @@ import Fulfillment from '../models/Fulfillment.js';
 import Order from '../models/Order.js';
 import { syncInvoiceForOrder, syncOrderFromShopify } from '../services/orderSync.js';
 import { runTrackingSync } from '../services/trackingSync.js';
+import { dispatchPending } from '../services/notifications.js';
 
 const router = Router();
 
 function sleep(ms) {
     return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+// Despacha notificaciones pendientes con el presupuesto restante; nunca lanza
+async function dispatchWithRemaining(budgetMs, startedAt) {
+    const remaining = budgetMs - (Date.now() - startedAt);
+    if (remaining < 3000) return { skipped: 'no_budget' };
+    try {
+        return await dispatchPending({ budgetMs: remaining - 1000 });
+    } catch (e) {
+        console.error('Error despachando notificaciones:', e.message);
+        return { error: e.message };
+    }
 }
 
 // ─── GET /api/cron/complete-orders ────────────────────────────────────────────
@@ -114,7 +127,7 @@ router.get('/sync-invoices', async (req, res) => {
     const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 50, 1), 200);
 
     try {
-        const pendingOrders = await Order.find({ invoiceNumber: 'Sin facturar' })
+        const pendingOrders = await Order.find({ invoiceNumber: 'Sin facturar', cancelledAt: null })
             .sort({ invoiceCheckedAt: 1, shopifyCreatedAt: -1 })
             .limit(limit)
             .select('_id orderNumber')
@@ -164,8 +177,11 @@ router.get('/sync-invoices', async (req, res) => {
             await sleep(500);
         }
 
+        const notifications = await dispatchWithRemaining(budgetMs, startedAt);
+
         return res.json({
             success: true,
+            notifications,
             checked: processed,
             processed,
             stoppedByBudget,
@@ -192,10 +208,28 @@ router.get('/tracking-sync', async (req, res) => {
     const budgetMs = Number(process.env.CRON_TIME_BUDGET_MS) || 25000;
 
     try {
+        const startedAt = Date.now();
         const result = await runTrackingSync({ group, budgetMs, limit });
-        return res.json({ success: true, ...result });
+        const notifications = await dispatchWithRemaining(budgetMs, startedAt);
+        return res.json({ success: true, ...result, notifications });
     } catch (error) {
         console.error('Error en GET /api/cron/tracking-sync:', error.message);
+        return res.status(500).json({ success: false, message: error.message });
+    }
+});
+
+// ─── GET /api/cron/notifications?limit=N ──────────────────────────────────────
+// Despacha notificaciones de WhatsApp pendientes.
+router.get('/notifications', async (req, res) => {
+    const parsedLimit = parseInt(req.query.limit, 10);
+    const limit = parsedLimit > 0 ? Math.min(parsedLimit, 200) : undefined;
+    const budgetMs = Number(process.env.CRON_TIME_BUDGET_MS) || 25000;
+
+    try {
+        const result = await dispatchPending({ budgetMs, limit });
+        return res.json({ success: true, ...result });
+    } catch (error) {
+        console.error('Error en GET /api/cron/notifications:', error.message);
         return res.status(500).json({ success: false, message: error.message });
     }
 });

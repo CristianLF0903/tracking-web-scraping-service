@@ -43,6 +43,7 @@ const orderSchema = new mongoose.Schema(
         total: { type: Number, default: 0 },
         discount: { type: Number, default: 0 },
         shopifyCreatedAt: { type: Date, default: null, index: true },
+        cancelledAt: { type: Date, default: null, index: true }, // Shopify order.cancelled_at (null = no cancelada)
         customer: {
             name: { type: String, default: '' },
             firstName: { type: String, default: '' },

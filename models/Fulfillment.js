@@ -43,13 +43,7 @@ const fulfillmentSchema = new mongoose.Schema(
         lastCarrierCheckAt: { type: Date, default: null }, // última vez que el cron consultó la transportadora (rotación)
         trackingCarrierKey: { type: String, default: null }, // clave de scraper resuelta (cache)
         trackingGroup: { type: String, enum: ['http', 'browser', 'none', null], default: null }, // null = sin clasificar
-        notifications: {
-            preparing: { type: Boolean, default: false },
-            shipped: { type: Boolean, default: false },
-            inTransit: { type: Boolean, default: false },
-            delivered: { type: Boolean, default: false },
-            novelty: { type: Boolean, default: false },
-        },
+        noveltySeq: { type: Number, default: 0 }, // contador de novedades (clave de dedupe de notificaciones)
     },
     {
         timestamps: true,

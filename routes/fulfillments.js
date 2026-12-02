@@ -71,8 +71,7 @@ router.get('/', async (req, res) => {
 // Actualiza el estado de un fulfillment (Enviado | En camino | Entregado | Novedad) y registra el evento.
 router.patch('/:fulfillmentId/status', async (req, res) => {
     const { fulfillmentId } = req.params;
-    const { status, lastCarrierUpdateAt, estadoOriginal, source, metadata, notifications } =
-        req.body || {};
+    const { status, lastCarrierUpdateAt, estadoOriginal, source, metadata } = req.body || {};
 
     if (!status) {
         return res.status(400).json({
@@ -89,20 +88,6 @@ router.patch('/:fulfillmentId/status', async (req, res) => {
             source: source || 'scraper',
             metadata: metadata || {},
         });
-
-        if (notifications && typeof notifications === 'object') {
-            const allowedFlags = ['preparing', 'shipped', 'inTransit', 'delivered', 'novelty'];
-            let changed = false;
-            for (const key of allowedFlags) {
-                if (typeof notifications[key] === 'boolean') {
-                    result.fulfillment.notifications[key] = notifications[key];
-                    changed = true;
-                }
-            }
-            if (changed) {
-                await result.fulfillment.save();
-            }
-        }
 
         return res.json({
             success: true,

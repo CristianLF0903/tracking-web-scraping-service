@@ -7,6 +7,8 @@ export const EVENT_TYPES = [
     'FULFILLMENT_CREATED',
     'FULFILLMENT_UPDATED',
     'STATUS_CHANGED',
+    'NOTIFICATION_SENT',
+    'NOTIFICATION_FAILED',
 ];
 
 export const EVENT_SOURCES = [
@@ -14,6 +16,7 @@ export const EVENT_SOURCES = [
     'cron_fulfillments',
     'cron_invoices',
     'cron_tracking',
+    'cron_notifications',
     'scraper',
     'manual',
     'migration',
