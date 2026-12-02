@@ -1,0 +1,42 @@
+import assert from 'node:assert/strict';
+import { decideUpdate, isBrowserLaunchError } from '../services/trackingSync.js';
+import { resolveCarrierKey, carrierGroup } from '../services/trackingDispatcher.js';
+
+function testDecideUpdate() {
+    const f = (status, orig = '') => ({ status, lastCarrierOriginalStatus: orig });
+    assert.equal(decideUpdate(f('En camino', 'A'), { estadoActual: 'En camino', estadoOriginal: 'A' }).reason, 'unchanged');
+    assert.equal(decideUpdate(f('En camino', 'A'), { estadoActual: 'En camino', estadoOriginal: 'B' }).update, true);
+    assert.deepEqual(
+        decideUpdate(f('Entregado'), { estadoActual: 'En camino', estadoOriginal: 'x' }),
+        { update: false, status: 'En camino', reason: 'final' }
+    );
+    assert.equal(decideUpdate(f('Novedad'), { estadoActual: 'En camino', estadoOriginal: 'x' }).update, true);
+    assert.equal(decideUpdate(f('En camino'), { estadoActual: 'Enviado', estadoOriginal: 'x' }).reason, 'backwards');
+    assert.equal(decideUpdate(f('Enviado'), { estadoActual: 'Perdido' }).reason, 'invalid_status');
+    assert.equal(decideUpdate(f('Enviado'), null).reason, 'no_data');
+}
+
+function testResolveCarrierKey() {
+    assert.equal(resolveCarrierKey('COORDINADORA', ''), 'coordinadora');
+    assert.equal(resolveCarrierKey('Servientrega', ''), 'servientrega');
+    assert.equal(resolveCarrierKey('Envía', ''), 'envia');
+    assert.equal(resolveCarrierKey('Rápido Ochoa', ''), 'rapidoochoa');
+    assert.equal(resolveCarrierKey('Inter Rapidísimo', ''), null);
+    assert.equal(resolveCarrierKey('', 'https://www.coordinadora.com/rastrear/?guia=1'), 'coordinadora');
+    assert.equal(carrierGroup('envia'), 'http');
+    assert.equal(carrierGroup('tcc'), 'browser');
+    assert.equal(carrierGroup('x'), null);
+}
+
+function testBrowserLaunchError() {
+    assert.equal(isBrowserLaunchError(new Error('Failed to launch the browser process')), true);
+    assert.equal(isBrowserLaunchError(new Error('Could not find Chrome (ver. 120)')), true);
+    assert.equal(isBrowserLaunchError(new Error('Navigation timeout of 30000 ms exceeded')), false);
+    assert.equal(isBrowserLaunchError(new Error('selector .browser-table not found')), false);
+}
+
+testBrowserLaunchError();
+testDecideUpdate();
+testResolveCarrierKey();
+console.log('test_tracking_sync: OK');
+process.exit(0);
