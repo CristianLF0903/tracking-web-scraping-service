@@ -1,0 +1,17 @@
+# Configuración de la App de Shopify para vincular con Shopify CLI:
+#   1. Ejecuta: shopify app config link
+#   2. Selecciona o crea la app en tu Shopify Partner / Dev Dashboard
+#   3. Verifica los scopes en [access_scopes] antes de desplegar: shopify app deploy
+
+name = "tracking-madecentro"
+application_url = "https://tracking-web-scraping-service.vercel.app"
+embedded = false
+
+[build]
+automatically_update_urls_on_dev = false
+
+[access_scopes]
+scopes = "read_orders,read_products,read_fulfillments,write_fulfillments"
+
+[webhooks]
+api_version = "2025-01"
