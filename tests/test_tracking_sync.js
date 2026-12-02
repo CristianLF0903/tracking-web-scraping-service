@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import Event from '../models/Event.js';
 import { decideUpdate, isBrowserLaunchError } from '../services/trackingSync.js';
 import { resolveCarrierKey, carrierGroup } from '../services/trackingDispatcher.js';
 
@@ -35,6 +36,12 @@ function testBrowserLaunchError() {
     assert.equal(isBrowserLaunchError(new Error('selector .browser-table not found')), false);
 }
 
+function testEventSources() {
+    const ev = new Event({ orderId: '1', type: 'STATUS_CHANGED', source: 'cron_tracking' });
+    assert.equal(ev.validateSync(), undefined);
+}
+
+testEventSources();
 testBrowserLaunchError();
 testDecideUpdate();
 testResolveCarrierKey();
