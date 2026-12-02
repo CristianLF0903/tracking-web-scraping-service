@@ -20,3 +20,6 @@ AGENTS.md
 .gemini/
 .agents/
 graphify-out/
+
+# Test artifacts
+test_output.json
