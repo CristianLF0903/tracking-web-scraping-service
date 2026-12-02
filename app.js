@@ -5,7 +5,8 @@ import trackingRoutes from './routes/tracking.js';
 import authRoutes from './routes/auth.js';
 import ordersRoutes from './routes/orders.js';
 import fulfillmentsRoutes from './routes/fulfillments.js';
-import { verifyToken, verifyTokenOrApiKey } from './middlewares/auth.js';
+import cronRoutes from './routes/cron.js';
+import { verifyCronSecret, verifyToken, verifyTokenOrApiKey } from './middlewares/auth.js';
 import { ensureDBConnection } from './lib/mongodb.js';
 
 const app = express();
@@ -21,6 +22,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/tracking', verifyToken, trackingRoutes);
 app.use('/api/orders', verifyTokenOrApiKey, ensureDBConnection, ordersRoutes);
 app.use('/api/fulfillments', verifyTokenOrApiKey, ensureDBConnection, fulfillmentsRoutes);
+app.use('/api/cron', verifyCronSecret, ensureDBConnection, cronRoutes);
 
 // ─── Health check ─────────────────────────────────────────────────────────────
 app.get('/health', (_req, res) => {
