@@ -482,6 +482,28 @@ export async function updateFulfillmentStatus(
 
     await fulfillment.save();
 
+    // Push a Shopify (best-effort): un fallo no revierte la BD ni falla la solicitud.
+    let shopifySync = 'skipped';
+    const shopifyEventStatus = defaultShopifyClient.mapStatusToShopifyEvent(status);
+    if (statusChanged && fulfillment.shopifyFulfillmentId && shopifyEventStatus) {
+        try {
+            const happenedAtIso = fulfillment.lastCarrierUpdateAt
+                ? new Date(fulfillment.lastCarrierUpdateAt).toISOString()
+                : new Date().toISOString();
+            await defaultShopifyClient.createFulfillmentEvent(
+                fulfillment.shopifyFulfillmentId,
+                shopifyEventStatus,
+                happenedAtIso
+            );
+            shopifySync = 'ok';
+        } catch (err) {
+            shopifySync = `failed:${err.message}`;
+            console.warn(
+                `[orderSync] No se pudo enviar evento a Shopify (fulfillment ${fulfillment.shopifyFulfillmentId}): ${err.message}`
+            );
+        }
+    }
+
     let event = null;
     if (statusChanged || estadoOriginal) {
         event = await recordEvent({
@@ -497,9 +519,10 @@ export async function updateFulfillmentStatus(
                 estadoOriginal: estadoOriginal || undefined,
                 trackingNumber: fulfillment.trackingNumber,
                 trackingCompany: fulfillment.trackingCompany,
+                shopifySync,
             },
         });
     }
 
-    return { fulfillment, statusChanged, previousStatus, event };
+    return { fulfillment, statusChanged, previousStatus, event, shopifySync };
 }

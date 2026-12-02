@@ -111,6 +111,7 @@ router.patch('/:fulfillmentId/status', async (req, res) => {
                 statusChanged: result.statusChanged,
                 previousStatus: result.previousStatus,
                 event: result.event,
+                shopifySync: result.shopifySync,
             },
         });
     } catch (error) {
