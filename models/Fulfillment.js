@@ -39,6 +39,7 @@ const fulfillmentSchema = new mongoose.Schema(
         fulfillmentCreatedAt: { type: Date, default: null },
         lastCarrierUpdateAt: { type: Date, default: null },
         lastCarrierOriginalStatus: { type: String, default: '' },
+        lastShopifyCheckAt: { type: Date, default: null }, // última vez que el cron consultó Shopify (rotación)
         notifications: {
             preparing: { type: Boolean, default: false },
             shipped: { type: Boolean, default: false },
@@ -52,6 +53,8 @@ const fulfillmentSchema = new mongoose.Schema(
         versionKey: false,
     }
 );
+
+fulfillmentSchema.index({ status: 1, lastShopifyCheckAt: 1 }); // cron complete-orders: rotación
 
 // Permite múltiples registros en "Preparando" con shopifyFulfillmentId = null,
 // mientras garantiza unicidad cuando el fulfillment ya existe en Shopify.

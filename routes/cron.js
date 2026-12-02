@@ -15,14 +15,36 @@ router.get('/complete-orders', async (req, res) => {
     const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 40, 1), 200);
 
     try {
-        const pendingOrderIds = await Fulfillment.distinct('orderId', { status: 'Preparando' });
-        const batchIds = pendingOrderIds.slice(0, limit);
+        // Órdenes menos recientemente consultadas primero (null primero)
+        const batch = await Fulfillment.aggregate([
+            { $match: { status: 'Preparando' } },
+            { $group: { _id: '$orderId', last: { $min: '$lastShopifyCheckAt' } } },
+            { $sort: { last: 1 } },
+            { $limit: limit },
+        ]);
+        const batchIds = batch.map((b) => b._id);
+
+        const [pendingCount] = await Fulfillment.aggregate([
+            { $match: { status: 'Preparando' } },
+            { $group: { _id: '$orderId' } },
+            { $count: 'total' },
+        ]);
+        const totalPending = pendingCount?.total || 0;
 
         const results = [];
         let updatedCount = 0;
         let errorCount = 0;
+        let processed = 0;
+        let stoppedByBudget = false;
+        const budgetMs = Number(process.env.CRON_TIME_BUDGET_MS) || 25000;
+        const startedAt = Date.now();
 
         for (const orderId of batchIds) {
+            if (Date.now() - startedAt > budgetMs) {
+                stoppedByBudget = true;
+                break;
+            }
+            processed++;
             try {
                 const syncResult = await syncOrderFromShopify(orderId, {
                     source: 'cron_fulfillments',
@@ -47,14 +69,22 @@ router.get('/complete-orders', async (req, res) => {
                 });
             }
 
+            // Marcar como consultada (éxito o error) para rotar las órdenes atascadas
+            await Fulfillment.updateMany(
+                { orderId, status: 'Preparando' },
+                { $set: { lastShopifyCheckAt: new Date() } },
+                { timestamps: false }
+            ).catch((e) => console.error('Error marcando lastShopifyCheckAt:', e.message));
+
             // Respetar rate limit REST de Shopify (~2 req/s)
             await sleep(500);
         }
 
         return res.json({
             success: true,
-            totalPendingOrders: pendingOrderIds.length,
-            processed: batchIds.length,
+            totalPendingOrders: totalPending,
+            processed,
+            stoppedByBudget,
             updated: updatedCount,
             errors: errorCount,
             results,
@@ -72,7 +102,7 @@ router.get('/sync-invoices', async (req, res) => {
 
     try {
         const pendingOrders = await Order.find({ invoiceNumber: 'Sin facturar' })
-            .sort({ shopifyCreatedAt: -1, createdAt: -1 })
+            .sort({ invoiceCheckedAt: 1, shopifyCreatedAt: -1 })
             .limit(limit)
             .select('_id orderNumber')
             .lean();
@@ -80,8 +110,17 @@ router.get('/sync-invoices', async (req, res) => {
         const results = [];
         let updatedCount = 0;
         let errorCount = 0;
+        let processed = 0;
+        let stoppedByBudget = false;
+        const budgetMs = Number(process.env.CRON_TIME_BUDGET_MS) || 25000;
+        const startedAt = Date.now();
 
         for (const ord of pendingOrders) {
+            if (Date.now() - startedAt > budgetMs) {
+                stoppedByBudget = true;
+                break;
+            }
+            processed++;
             try {
                 const resInvoice = await syncInvoiceForOrder(ord._id, {
                     source: 'cron_invoices',
@@ -102,14 +141,23 @@ router.get('/sync-invoices', async (req, res) => {
                 });
             }
 
+            // Marcar como revisada (éxito o error) para rotar
+            await Order.updateOne(
+                { _id: ord._id },
+                { $set: { invoiceCheckedAt: new Date() } },
+                { timestamps: false }
+            ).catch((e) => console.error('Error marcando invoiceCheckedAt:', e.message));
+
             await sleep(500);
         }
 
         return res.json({
             success: true,
-            checked: pendingOrders.length,
+            checked: processed,
+            processed,
+            stoppedByBudget,
             updated: updatedCount,
-            stillPending: pendingOrders.length - updatedCount - errorCount,
+            stillPending: processed - updatedCount - errorCount,
             errors: errorCount,
             results,
         });

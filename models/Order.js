@@ -37,6 +37,7 @@ const orderSchema = new mongoose.Schema(
         },
         invoiceNumber: { type: String, default: 'Sin facturar', index: true },
         invoicedAt: { type: Date, default: null },
+        invoiceCheckedAt: { type: Date, default: null }, // última vez que el cron revisó la factura (rotación)
         financialStatus: { type: String, default: '', index: true }, // Shopify order.financial_status (paid, pending, refunded...)
         total: { type: Number, default: 0 },
         discount: { type: Number, default: 0 },
@@ -65,6 +66,7 @@ const orderSchema = new mongoose.Schema(
 );
 
 orderSchema.index({ createdAt: -1 });
+orderSchema.index({ invoiceNumber: 1, invoiceCheckedAt: 1 }); // cron sync-invoices: rotación
 orderSchema.index({ tags: 1, financialStatus: 1, invoiceNumber: 1 }); // cron Exxe: pagadas + facturadas + tag exxe-logistica
 
 const Order = mongoose.models.Order || mongoose.model('Order', orderSchema);
