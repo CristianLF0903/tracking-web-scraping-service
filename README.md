@@ -204,3 +204,7 @@ node tests/test_veloenvios.js
 - **Stealth Mode**: Se utiliza `puppeteer-extra-plugin-stealth` para evadir detecciones de bots básicas.
 - **Camoufox**: Implementado específicamente para **Transprensa** debido a sus estrictas políticas de seguridad.
 - **Arquitectura**: Cada servicio es independiente y devuelve un formato estandarizado para facilitar la integración.
+
+## 🚚 Diccionario de transportadoras
+
+Colección `carriers` en MongoDB. `key` es el dominio sin TLD en minúsculas. `pnpm seed:carriers` la siembra sin sobrescribir ediciones manuales. Se cachea 5 minutos (`CARRIERS_CACHE_TTL_MS`, 300000 ms).
