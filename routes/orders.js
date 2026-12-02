@@ -23,10 +23,16 @@ router.post('/receive', async (req, res) => {
     try {
         const result = await syncOrderFromShopify(rawOrderId, { source: 'shopify_flow' });
 
+        if (result.ignored) {
+            return res.status(200).json({ success: true, ignored: true, reason: result.reason });
+        }
+
         // Notificación de pago: nunca debe romper la respuesta
         let notification;
         try {
-            if (result.order?.financialStatus === 'paid') {
+            if (result.order?.cancelledAt) {
+                notification = { skipped: 'cancelled' };
+            } else if (result.order?.financialStatus === 'paid') {
                 const orderId = String(result.order._id ?? result.order.id ?? normalizeShopifyId(rawOrderId));
                 const enq = await enqueueNotification({ trigger: 'paid', orderId });
                 const sent = await dispatchByKey(dedupeKeyFor({ trigger: 'paid', orderId }), { timeoutMs: 8000 });

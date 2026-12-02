@@ -103,6 +103,13 @@ export async function syncOrderFromShopify(
         throw err;
     }
 
+    let orderDoc = await Order.findById(orderId);
+
+    // Cancelación de una orden nunca almacenada (ni pagada ni despachada): no crear nada.
+    if (shopifyOrder.cancelled_at && !orderDoc) {
+        return { ignored: true, reason: 'cancelled_not_stored', order: null, fulfillments: [] };
+    }
+
     const invoiceNumber = includeInvoiceMetafield
         ? await shopifyClient.getOrderInvoiceMetafield(orderId)
         : null;
@@ -180,8 +187,6 @@ export async function syncOrderFromShopify(
     };
 
     const eventsCreated = [];
-    let orderDoc = await Order.findById(orderId);
-
     if (!orderDoc) {
         const initialInvoice = invoiceNumber || 'Sin facturar';
         orderDoc = await Order.create({
@@ -220,7 +225,21 @@ export async function syncOrderFromShopify(
     } else {
         const prevInvoice = orderDoc.invoiceNumber;
         const prevDeliveryMethod = orderDoc.deliveryMethod || 'shipping';
+        const prevCancelledAt = orderDoc.cancelledAt || null;
         Object.assign(orderDoc, orderPayload);
+
+        if (!prevCancelledAt && orderPayload.cancelledAt) {
+            eventsCreated.push(
+                await recordEvent({
+                    orderId,
+                    type: 'ORDER_UPDATED',
+                    field: 'cancelledAt',
+                    previousValue: null,
+                    newValue: orderPayload.cancelledAt,
+                    source,
+                })
+            );
+        }
 
         if (!deliveryLookupFailed && prevDeliveryMethod !== deliveryMethod) {
             eventsCreated.push(
