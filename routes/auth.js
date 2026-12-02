@@ -1,16 +1,30 @@
 import { Router } from 'express';
 import jwt from 'jsonwebtoken';
+import { safeCompare } from '../middlewares/auth.js';
 
 const router = Router();
 
-const JWT_SECRET = process.env.JWT_SECRET || 'tracking-api-super-secret-key-2026';
-const API_CLIENT_ID = process.env.API_CLIENT_ID || 'tracking_admin';
-const API_CLIENT_SECRET = process.env.API_CLIENT_SECRET || 'tracking_secret_2026';
 const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '24h';
 
 // ─── POST /api/auth/token ──────────────────────────────────────────────────────
 // Genera y retorna un JWT de acceso al presentar credenciales válidas.
 router.post('/token', (req, res) => {
+    const JWT_SECRET = process.env.JWT_SECRET;
+    const API_CLIENT_ID = process.env.API_CLIENT_ID;
+    const API_CLIENT_SECRET = process.env.API_CLIENT_SECRET;
+    for (const [name, value] of [
+        ['JWT_SECRET', JWT_SECRET],
+        ['API_CLIENT_ID', API_CLIENT_ID],
+        ['API_CLIENT_SECRET', API_CLIENT_SECRET],
+    ]) {
+        if (!value) {
+            return res.status(500).json({
+                success: false,
+                message: `${name} no configurado en el servidor.`,
+            });
+        }
+    }
+
     const { clientId, clientSecret } = req.body || {};
 
     if (!clientId || !clientSecret) {
@@ -20,7 +34,9 @@ router.post('/token', (req, res) => {
         });
     }
 
-    if (clientId !== API_CLIENT_ID || clientSecret !== API_CLIENT_SECRET) {
+    const idOk = safeCompare(clientId, API_CLIENT_ID);
+    const secretOk = safeCompare(clientSecret, API_CLIENT_SECRET);
+    if (!idOk || !secretOk) {
         return res.status(401).json({
             success: false,
             message: 'Credenciales de autenticación inválidas.',

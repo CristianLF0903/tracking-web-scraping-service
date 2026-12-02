@@ -1,9 +1,7 @@
 import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'tracking-api-super-secret-key-2026';
-
-function safeCompare(a, b) {
+export function safeCompare(a, b) {
     const bufA = Buffer.from(String(a));
     const bufB = Buffer.from(String(b));
     if (bufA.length !== bufB.length) return false;
@@ -36,6 +34,14 @@ export function verifyToken(req, res, next) {
     }
 
     const token = parts[1];
+
+    const JWT_SECRET = process.env.JWT_SECRET;
+    if (!JWT_SECRET) {
+        return res.status(500).json({
+            success: false,
+            message: 'JWT_SECRET no configurado en el servidor.',
+        });
+    }
 
     try {
         const decoded = jwt.verify(token, JWT_SECRET);
