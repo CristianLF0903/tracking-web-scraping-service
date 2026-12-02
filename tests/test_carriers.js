@@ -1,0 +1,40 @@
+import assert from 'node:assert/strict';
+import { pathToFileURL } from 'node:url';
+import {
+    domainKey,
+    lookupByKey,
+    resolveCarrierFromUrl,
+    getCarrierDictionary,
+    DEFAULT_CARRIERS,
+} from '../lib/carriers.js';
+import { resolveScraperKey } from '../services/trackingDispatcher.js';
+
+export async function testCarriers() {
+    assert.equal(domainKey('https://www.coordinadora.com/x'), 'coordinadora');
+    assert.equal(domainKey('solexapp.exxe.com.co'), 'solexapp.exxe');
+    assert.equal(domainKey('envia.co'), 'envia');
+    assert.equal(domainKey('tcc.com.co'), 'tcc');
+    assert.equal(domainKey('https://www.servientrega.com/rastreo?guia=1'), 'servientrega');
+    assert.equal(domainKey(''), '');
+
+    assert.equal(lookupByKey(DEFAULT_CARRIERS, 'tracking.coordinadora').name, 'Coordinadora');
+    assert.equal(lookupByKey(DEFAULT_CARRIERS, 'solexapp.exxe').name, 'Solexapp');
+    assert.equal(lookupByKey(DEFAULT_CARRIERS, 'desconocida'), null);
+
+    // Sin BD conectada: usa DEFAULT_CARRIERS sin colgarse.
+    assert.equal(await getCarrierDictionary(), DEFAULT_CARRIERS);
+    assert.deepEqual(await resolveCarrierFromUrl('https://www.tcc.com.co/x'), {
+        key: 'tcc', name: 'TCC', scraperKey: 'tcc',
+    });
+    assert.equal((await resolveCarrierFromUrl('https://interrapidisimo.com/')).scraperKey, null);
+    assert.equal(await resolveCarrierFromUrl('https://unknown.example.com'), null);
+    // resolveScraperKey: coincidencia con scraperKey null no cae al fallback por palabras clave.
+    assert.equal(await resolveScraperKey(undefined, 'https://www.interrapidisimo.com/x'), null);
+    assert.equal(await resolveScraperKey(undefined, 'https://www.coordinadora.com/x'), 'coordinadora');
+    assert.equal(await resolveScraperKey('Mabe', undefined), 'mabe');
+    console.log('✔ Diccionario de transportadoras OK');
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+    testCarriers().then(() => process.exit(0)).catch((e) => { console.error(e); process.exit(1); });
+}

@@ -21,11 +21,11 @@ import {
     parseProductsJson,
 } from '../scripts/lib/parseDelimited.js';
 
-function testCarrierAndNormalizationHelpers() {
-    assert.equal(getTrackingCompany('https://www.coordinadora.com/rastrear/?guia=123'), 'Coordinadora');
-    assert.equal(getTrackingCompany('https://envia.co/'), 'Envia');
-    assert.equal(getTrackingCompany('https://servicioserp.com/utilidad/localizador/16'), 'Veloenvios');
-    assert.equal(getTrackingCompany('https://unknown-carrier.example.com'), '');
+async function testCarrierAndNormalizationHelpers() {
+    assert.equal(await getTrackingCompany('https://www.coordinadora.com/rastrear/?guia=123'), 'Coordinadora');
+    assert.equal(await getTrackingCompany('https://envia.co/'), 'Envia');
+    assert.equal(await getTrackingCompany('https://servicioserp.com/utilidad/localizador/16'), 'Veloenvios');
+    assert.equal(await getTrackingCompany('https://unknown-carrier.example.com'), null);
 
     assert.equal(normalizePhone('573152969704'), '3152969704');
     assert.equal(normalizePhone('+57 316-328-0545'), '3163280545');
@@ -189,7 +189,7 @@ async function testApiAuthAndCronGuards() {
 
 export async function testOrders() {
     console.log('🧪 Ejecutando pruebas de órdenes, esquemas MongoDB, parsers y auth...');
-    testCarrierAndNormalizationHelpers();
+    await testCarrierAndNormalizationHelpers();
     console.log('✔ Helpers de transportadoras y normalización OK');
     await testMongooseSchemas();
     console.log('✔ Esquemas Mongoose (Order, Fulfillment, Event) OK');
