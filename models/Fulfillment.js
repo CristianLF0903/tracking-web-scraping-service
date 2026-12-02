@@ -1,0 +1,68 @@
+import mongoose from 'mongoose';
+
+export const FULFILLMENT_STATUSES = [
+    'Preparando',
+    'Enviado',
+    'En camino',
+    'Entregado',
+    'Novedad',
+];
+
+const fulfillmentProductSchema = new mongoose.Schema(
+    {
+        productId: { type: String, default: '' },
+        variantId: { type: String, default: '' },
+        name: { type: String, default: '' },
+        sku: { type: String, default: '' },
+        barcode: { type: String, default: '' },
+        vendor: { type: String, default: '' },
+        quantity: { type: Number, default: 0 },
+        urlImg: { type: String, default: '' },
+    },
+    { _id: false }
+);
+
+const fulfillmentSchema = new mongoose.Schema(
+    {
+        orderId: { type: String, ref: 'Order', required: true, index: true },
+        shopifyFulfillmentId: { type: String, default: null },
+        status: {
+            type: String,
+            enum: FULFILLMENT_STATUSES,
+            default: 'Preparando',
+            index: true,
+        },
+        trackingCompany: { type: String, default: '' },
+        trackingNumber: { type: String, default: '', index: true },
+        trackingUrl: { type: String, default: '' },
+        products: { type: [fulfillmentProductSchema], default: [] },
+        fulfillmentCreatedAt: { type: Date, default: null },
+        lastCarrierUpdateAt: { type: Date, default: null },
+        lastCarrierOriginalStatus: { type: String, default: '' },
+        notifications: {
+            preparing: { type: Boolean, default: false },
+            shipped: { type: Boolean, default: false },
+            inTransit: { type: Boolean, default: false },
+            delivered: { type: Boolean, default: false },
+            novelty: { type: Boolean, default: false },
+        },
+    },
+    {
+        timestamps: true,
+        versionKey: false,
+    }
+);
+
+// Permite múltiples registros en "Preparando" con shopifyFulfillmentId = null,
+// mientras garantiza unicidad cuando el fulfillment ya existe en Shopify.
+fulfillmentSchema.index(
+    { shopifyFulfillmentId: 1 },
+    {
+        unique: true,
+        partialFilterExpression: { shopifyFulfillmentId: { $type: 'string' } },
+    }
+);
+
+const Fulfillment = mongoose.models.Fulfillment || mongoose.model('Fulfillment', fulfillmentSchema);
+
+export default Fulfillment;
