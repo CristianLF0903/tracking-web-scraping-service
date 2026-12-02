@@ -185,7 +185,7 @@ function claim(Notification, filter) {
             $set: { status: 'sending', lockedUntil: new Date(now.getTime() + LEASE_MS) },
             $inc: { attempts: 1 },
         },
-        { new: true }
+        { returnDocument: 'after' }
     );
 }
 

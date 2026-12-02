@@ -583,7 +583,7 @@ export async function updateFulfillmentStatus(
         const updated = await Fulfillment.findOneAndUpdate(
             { _id: fulfillment._id, status: previousStatus },
             { $set: setFields, $inc: { noveltySeq: status === 'Novedad' ? 1 : 0 } },
-            { new: true }
+            { returnDocument: 'after' }
         );
         if (!updated) {
             return {
