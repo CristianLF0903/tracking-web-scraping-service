@@ -13,6 +13,7 @@ export const EVENT_SOURCES = [
     'shopify_flow',
     'cron_fulfillments',
     'cron_invoices',
+    'cron_tracking',
     'scraper',
     'manual',
     'migration',
