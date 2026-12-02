@@ -40,6 +40,9 @@ const fulfillmentSchema = new mongoose.Schema(
         lastCarrierUpdateAt: { type: Date, default: null },
         lastCarrierOriginalStatus: { type: String, default: '' },
         lastShopifyCheckAt: { type: Date, default: null }, // última vez que el cron consultó Shopify (rotación)
+        lastCarrierCheckAt: { type: Date, default: null }, // última vez que el cron consultó la transportadora (rotación)
+        trackingCarrierKey: { type: String, default: null }, // clave de scraper resuelta (cache)
+        trackingGroup: { type: String, enum: ['http', 'browser', 'none', null], default: null }, // null = sin clasificar
         notifications: {
             preparing: { type: Boolean, default: false },
             shipped: { type: Boolean, default: false },
@@ -55,6 +58,8 @@ const fulfillmentSchema = new mongoose.Schema(
 );
 
 fulfillmentSchema.index({ status: 1, lastShopifyCheckAt: 1 }); // cron complete-orders: rotación
+fulfillmentSchema.index({ status: 1, lastCarrierCheckAt: 1 }); // cron tracking-sync: rotación
+fulfillmentSchema.index({ trackingGroup: 1, status: 1, lastCarrierCheckAt: 1 }); // cron tracking-sync: selección por grupo
 
 // Permite múltiples registros en "Preparando" con shopifyFulfillmentId = null,
 // mientras garantiza unicidad cuando el fulfillment ya existe en Shopify.
@@ -65,6 +70,15 @@ fulfillmentSchema.index(
         partialFilterExpression: { shopifyFulfillmentId: { $type: 'string' } },
     }
 );
+
+// Si cambia la transportadora o la URL de tracking, fuerza reclasificar el grupo
+// de tracking en el próximo tracking-sync.
+fulfillmentSchema.pre('save', function () {
+    if (!this.isNew && (this.isModified('trackingCompany') || this.isModified('trackingUrl'))) {
+        this.trackingGroup = null;
+        this.trackingCarrierKey = null;
+    }
+});
 
 const Fulfillment = mongoose.models.Fulfillment || mongoose.model('Fulfillment', fulfillmentSchema);
 

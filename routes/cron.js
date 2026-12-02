@@ -2,6 +2,7 @@ import { Router } from 'express';
 import Fulfillment from '../models/Fulfillment.js';
 import Order from '../models/Order.js';
 import { syncInvoiceForOrder, syncOrderFromShopify } from '../services/orderSync.js';
+import { runTrackingSync } from '../services/trackingSync.js';
 
 const router = Router();
 
@@ -175,6 +176,26 @@ router.get('/sync-invoices', async (req, res) => {
         });
     } catch (error) {
         console.error('Error en GET /api/cron/sync-invoices:', error.message);
+        return res.status(500).json({ success: false, message: error.message });
+    }
+});
+
+// ─── GET /api/cron/tracking-sync?group=http|browser&limit=N ──────────────────
+// Consulta las transportadoras de guías en tránsito y actualiza estados (reemplaza n8n).
+router.get('/tracking-sync', async (req, res) => {
+    const group = String(req.query.group || 'http');
+    if (!['http', 'browser'].includes(group)) {
+        return res.status(400).json({ success: false, message: 'group debe ser "http" o "browser".' });
+    }
+    const parsedLimit = parseInt(req.query.limit, 10);
+    const limit = parsedLimit > 0 ? Math.min(parsedLimit, 200) : undefined;
+    const budgetMs = Number(process.env.CRON_TIME_BUDGET_MS) || 25000;
+
+    try {
+        const result = await runTrackingSync({ group, budgetMs, limit });
+        return res.json({ success: true, ...result });
+    } catch (error) {
+        console.error('Error en GET /api/cron/tracking-sync:', error.message);
         return res.status(500).json({ success: false, message: error.message });
     }
 });

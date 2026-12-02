@@ -32,3 +32,63 @@ export async function consultarPorTransportadora(guia, transportadora) {
         default:             return null;
     }
 }
+
+// ─── Grupos de transportadoras (HTTP puro vs. navegador headless) ─────────────
+export const HTTP_CARRIERS = new Set(['servientrega', 'envia', 'aldia', 'solexapp']);
+export const BROWSER_CARRIERS = new Set([
+    'coordinadora', 'tcc', 'rapidoochoa', 'veloenvios', 'haceb', 'mabe', 'transprensa'
+]);
+
+// [palabra clave normalizada, clave de transportadora]
+const CARRIER_KEYWORDS = [
+    ['coordinadora', 'coordinadora'],
+    ['servientrega', 'servientrega'],
+    ['envia', 'envia'],
+    ['solexapp', 'solexapp'],
+    ['solex', 'solexapp'],
+    ['exxe', 'solexapp'], // temporal hasta tener exxe.js
+    ['rapidoochoa', 'rapidoochoa'],
+    ['veloenvios', 'veloenvios'],
+    ['tcc', 'tcc'],
+    ['haceb', 'haceb'],
+    ['aldia', 'aldia'],
+    ['mabe', 'mabe'],
+    ['transprensa', 'transprensa'],
+];
+
+function normalizeKey(value) {
+    return String(value || '')
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9]/g, '');
+}
+
+function matchKeyword(normalized) {
+    if (!normalized) return null;
+    for (const [keyword, key] of CARRIER_KEYWORDS) {
+        if (normalized === keyword) return key;
+    }
+    for (const [keyword, key] of CARRIER_KEYWORDS) {
+        if (normalized.includes(keyword)) return key;
+    }
+    return null;
+}
+
+export function resolveCarrierKey(trackingCompany, trackingUrl) {
+    const fromCompany = matchKeyword(normalizeKey(trackingCompany));
+    if (fromCompany) return fromCompany;
+    if (!trackingUrl) return null;
+    try {
+        const host = new URL(String(trackingUrl)).hostname;
+        return matchKeyword(normalizeKey(host));
+    } catch {
+        return null;
+    }
+}
+
+export function carrierGroup(key) {
+    if (HTTP_CARRIERS.has(key)) return 'http';
+    if (BROWSER_CARRIERS.has(key)) return 'browser';
+    return null;
+}
