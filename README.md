@@ -1,264 +1,291 @@
-# 📦 Servientrega Track API
+# 📦 Tracking Madecentro API
 
-API REST construida con **Express.js** para consultar el estado de guías de envío en múltiples transportadoras colombianas. Soporta scraping y consultas a APIs externas de forma asíncrona y paralela.
+API en **Express 5** (Node.js, ES Modules) desplegada en **Vercel**. Hace cuatro cosas:
 
----
+- Consulta guías en transportadoras colombianas (APIs y scraping).
+- Sincroniza pedidos y envíos de Shopify en **MongoDB Atlas**, con historial de eventos.
+- Envía notificaciones de WhatsApp (Cloud API) y responde automáticamente a los mensajes entrantes.
+- Ofrece un panel de KPIs embebido en el admin de Shopify.
 
-## 🚀 Transportadoras soportadas
-
-| Transportadora | Método | Identificador |
-|---|---|---|
-| Servientrega | API REST | `servientrega` |
-| Aldía Logística | Web Scraping (axios) | `aldia` |
-| Solex App | Web Scraping (axios) | `solexapp` |
-| Coordinadora | Web Scraping (puppeteer) | `coordinadora` |
-| Envia.co | Web Scraping (puppeteer) | `envia` |
-| Rápido Ochoa | Web Scraping (puppeteer) | `rapidoochoa` |
-| TCC | Web Scraping (puppeteer) | `tcc` |
-| Veloenvios | Web Scraping (puppeteer) | `veloenvios` |
-| Transprensa | Web Scraping (camoufox) | `transprensa` |
-| Haceb | Web Scraping (puppeteer) | `haceb` |
+Los crons los dispara **Shopify Flow**, porque el plan Hobby de Vercel no permite crons por hora.
 
 ---
 
-## 🛠️ Stack tecnológico
+## 🛠️ Stack
 
-- **Runtime**: Node.js (ES Modules)
-- **Framework**: Express 5
-- **HTTP Client**: Axios
-- **Scraping Headless**: Puppeteer (Stealth) / Playwright
-- **Ultra-Stealth Engine**: Camoufox (para sitios con alta restricción)
-- **Middlewares**: CORS, Morgan, dotenv
-- **Package manager**: pnpm
+- Node.js ESM, Express 5, Mongoose 9 (MongoDB Atlas)
+- Axios y Cheerio; Puppeteer (Stealth) y Playwright Firefox; Camoufox (opcional)
+- Shopify Admin API (OAuth con tokens expiring), App Bridge y Polaris web components
+- WhatsApp Cloud API
+- pnpm, Vercel (Fluid Compute)
 
 ---
 
-## 📁 Estructura del proyecto
+## 📁 Estructura
 
 ```
-tracking-web-scraping-service/
-├── src/
-│   ├── index.js              # Punto de entrada
-│   ├── app.js                # Configuración de Express
-│   ├── routes/
-│   │   └── tracking.js       # Endpoints de rastreo
-│   ├── services/
-│   │   ├── servientrega.js   # API Servientrega
-│   │   ├── aldia.js          # Scraping Aldía
-│   │   ├── solex.js          # Scraping Solex
-│   │   ├── coordinadora.js   # Scraping Coordinadora
-│   │   ├── envia.js          # Scraping Envía
-│   │   ├── rapidoochoa.js    # Scraping Rápido Ochoa
-│   │   ├── tcc.js            # Scraping TCC
-│   │   ├── veloenvios.js     # Scraping Veloenvios
-│   │   ├── transprensa.js    # Scraping Transprensa (Camoufox)
-│   │   └── haceb.js          # Scraping Haceb
-│   ├── utils/
-│   │   ├── browser.js        # Gestión de navegadores (Stealth, Camoufox)
-│   │   ├── fileUtils.js      # Utilidades de archivos
-│   │   └── htmlParser.js     # Parseo de HTML con Cheerio
-│   └── config/
-│       └── constants.js      # URLs y constantes
-├── assets/                   # Recursos y resultados
-├── tests/                    # Suites de pruebas por servicio
-├── .env                      # Variables de entorno
-└── package.json
+├── index.js / app.js          # Arranque y configuración de Express
+├── config/constants.js        # URLs y constantes de scrapers
+├── middlewares/
+│   ├── auth.js                # JWT, x-api-key (Flow), CRON_SECRET
+│   └── shopifySession.js      # Session token de App Bridge (panel)
+├── routes/                    # auth, tracking, orders, fulfillments, cron,
+│                              # shopifyAuth, whatsappWebhook, dashboard
+├── services/
+│   ├── <transportadora>.js    # Un scraper o cliente API por transportadora
+│   ├── trackingDispatcher.js  # Elige el scraper según la transportadora
+│   ├── trackingSync.js        # Cron de rastreo
+│   ├── orderSync.js           # Ingesta y sincronización de pedidos y envíos
+│   ├── notifications.js       # Cola (outbox) de WhatsApp
+│   ├── whatsappAutoReply.js   # Respuesta automática del webhook
+│   └── dashboard.js           # KPIs, exportación CSV, historial
+├── lib/                       # mongodb, shopify, shopifyAuth, whatsapp, carriers, events
+├── models/                    # Order, Fulfillment, Event, Notification, Carrier,
+│                              # WhatsappTemplate, ShopifySession, InboundMessage
+├── views/dashboardPage.js     # HTML del panel embebido
+├── scripts/                   # Migraciones históricas y seeds
+├── utils/                     # browser, htmlParser, fileUtils
+├── tests/                     # Pruebas por módulo
+├── shopify.app.toml           # Configuración de la app (Shopify CLI)
+└── vercel.json
 ```
 
 ---
 
-## ⚙️ Instalación
+## ⚙️ Instalación local
 
 ```bash
-# Instalar dependencias
 pnpm install
-
-# Instalar navegadores necesarios
 npx playwright install firefox
+cp .env.example .env   # completar los valores
+pnpm dev               # o: pnpm debug (navegadores visibles)
 ```
 
 ---
 
-## 🔐 Autenticación JWT
+## 🔐 Autenticación
 
-Todos los endpoints bajo `/api/tracking/*` están protegidos mediante **JWT (JSON Web Tokens)**.
+| Mecanismo | Header | Dónde se usa |
+|---|---|---|
+| JWT | `Authorization: Bearer <jwt>` | `/api/tracking`, `/api/orders`, `/api/fulfillments` |
+| API key | `x-api-key: <API_KEY_SHOPIFY_FLOW>` | `/api/orders`, `/api/fulfillments` (Shopify Flow) |
+| Cron secret | `Authorization: Bearer <CRON_SECRET>` | `/api/cron/*` |
+| Session token de App Bridge | `Authorization: Bearer <id_token>` | `/api/dashboard/*` |
+| Firma de Meta | `X-Hub-Signature-256` | `POST /api/whatsapp/webhook` |
 
-### 1. Obtener Token de Acceso
+Para obtener un JWT, envía `POST /api/auth/token` con body `{ "clientId", "clientSecret" }`. La respuesta trae `token` con la duración de `JWT_EXPIRES_IN`. Si falta `JWT_SECRET`, `API_CLIENT_ID` o `API_CLIENT_SECRET`, la API responde 500; no hay valores por defecto. `REQUIRE_AUTH=false` desactiva el JWT y la API key, solo en local.
 
-```http
-POST /api/auth/token
-Content-Type: application/json
-
-{
-  "clientId": "tracking_admin",
-  "clientSecret": "tracking_secret_2026"
-}
-```
-
-**Respuesta de ejemplo (200 OK):**
-```json
-{
-  "success": true,
-  "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
-  "tokenType": "Bearer",
-  "expiresIn": "24h"
-}
-```
-
-> **Configuración en `.env`:**
-> - `JWT_SECRET`: Clave secreta de firma.
-> - `API_CLIENT_ID`: ID del cliente permitido.
-> - `API_CLIENT_SECRET`: Secreto del cliente.
-> - `REQUIRE_AUTH`: `true` (por defecto) o `false` para desactivar la verificación en entornos locales.
-
----
-
-### 2. Usar el Token en peticiones protegidas
-
-Incluir el token en la cabecera `Authorization`:
-```http
-Authorization: Bearer <TU_TOKEN_JWT>
-```
+Los previews de Vercel están protegidos: agrega el header o el parámetro `x-vercel-protection-bypass`.
 
 ---
 
 ## 📡 Endpoints
 
-### Consultar una guía específica
+### Tracking (JWT)
 
-```
-GET /api/tracking/:guia/:transportadora
-```
+| Método | Ruta | Descripción |
+|---|---|---|
+| GET | `/api/tracking/:guia/:transportadora` | Consulta una guía |
+| POST | `/api/tracking/batch` | Consulta varias guías. Body: `{ items: [{ guia, transportadora }], concurrency: 1-10 (3) }` |
 
-**Transportadoras aceptadas:**
-`servientrega`, `aldia`, `solexapp`, `coordinadora`, `envia`, `rapidoochoa`, `tcc`, `veloenvios`, `transprensa`, `haceb`, `mabe`.
+### Pedidos y envíos (JWT o x-api-key)
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| POST | `/api/orders/receive` | Ingesta desde Flow. Body: `{ orderId }` (número o GID). Sincroniza el pedido, los envíos y la cancelación, y notifica el pago |
+| GET | `/api/orders` | Lista paginada (`page`, `limit` ≤ 200). Filtros: `status`, `invoiceStatus`, `channel`, `orderNumber`, `document`, `from`, `to`, `deliveryMethod` |
+| GET | `/api/orders/:orderId` | Detalle de un pedido |
+| GET | `/api/orders/:orderId/fulfillments` | Envíos del pedido |
+| GET | `/api/orders/:orderId/events` | Historial del pedido (`type`, `order=asc\|desc`) |
+| POST | `/api/orders/:orderId/sync` | Resincroniza el pedido desde Shopify |
+| GET | `/api/fulfillments` | Lista paginada (`limit` ≤ 500). Filtros: `status`, `trackingNumber` |
+| PATCH | `/api/fulfillments/:id/status` | Cambia el estado. Body: `status`, `lastCarrierUpdateAt`, `estadoOriginal`, `source`, `metadata`. Lo envía a Shopify y encola el WhatsApp |
+
+### Crons (Bearer CRON_SECRET, disparados por Shopify Flow)
+
+| Ruta | Qué hace |
+|---|---|
+| `GET /api/cron/complete-orders?limit=` | Completa pedidos sin envío (40 por defecto, máx. 200) |
+| `GET /api/cron/sync-invoices?limit=` | Revisa la factura en un metafield (50 por defecto, máx. 200). Al terminar envía los WhatsApp en cola |
+| `GET /api/cron/tracking-sync?group=http\|browser&limit=` | Rastrea las guías que no están entregadas. `browser` procesa hasta `TRACKING_BROWSER_MAX` guías (3) |
+| `GET /api/cron/notifications?limit=` | Envía los WhatsApp pendientes |
+
+Cada corrida respeta `CRON_TIME_BUDGET_MS` (25000), que debe ser menor que el timeout de la acción HTTP de Flow.
+
+### Shopify
+
+| Ruta | Descripción |
+|---|---|
+| `GET /api/shopify/install` | Inicia OAuth. Si la app ya está instalada y la petición viene firmada por el admin, redirige a `/app`. `?force=1` obliga a repetir OAuth |
+| `GET /api/shopify/callback` | Valida HMAC y state, guarda los tokens y vuelve al admin |
+| `GET /app` | Panel embebido (HTML) |
+| `GET /api/dashboard/metrics` | KPIs. Parámetros: `days` (30) o `from`/`to` (`YYYY-MM-DD`, hora Colombia), `stuckDays` (5), `slaDays` |
+| `GET /api/dashboard/export/:dataset` | CSV completo (hasta 10.000 filas). `dataset`: `shipments`, `novelty` o `stuck` |
+| `GET /api/dashboard/shipments?q=` | Busca por número de guía (prefijo) o de pedido |
+| `GET /api/dashboard/shipments/:id/events` | Historial de la guía y del pedido |
+
+### WhatsApp
+
+| Ruta | Descripción |
+|---|---|
+| `GET /api/whatsapp/webhook` | Verificación de Meta (`hub.verify_token`) |
+| `POST /api/whatsapp/webhook` | Mensajes entrantes. Responde con la plantilla informativa |
+
+### Otros
+
+`GET /health` (sin autenticación).
 
 ---
 
-### Consultar guías por lote (Batch)
+## 🚚 Transportadoras
 
-```
-POST /api/tracking/batch
+| Transportadora | Método | Clave |
+|---|---|---|
+| Servientrega | API REST | `servientrega` |
+| Aldía Logística | Scraping (axios) | `aldia` |
+| Solex App | Scraping (axios) | `solexapp` |
+| Coordinadora | Scraping (puppeteer) | `coordinadora` |
+| Envia.co | Scraping (puppeteer) | `envia` |
+| Rápido Ochoa | Scraping (puppeteer) | `rapidoochoa` |
+| TCC | Scraping (puppeteer) | `tcc` |
+| Veloenvios | Scraping (puppeteer) | `veloenvios` |
+| Transprensa | Scraping (Camoufox) | `transprensa` |
+| Haceb | Scraping (puppeteer) | `haceb` |
+| Mabe | Scraping (puppeteer) | `mabe` |
+
+Todas devuelven el mismo formato. Los estados se normalizan a `Preparando`, `Enviado`, `En camino`, `Novedad` o `Entregado`, y se conserva `estadoOriginal`.
+
+La colección `carriers` traduce el `trackingCompany` de Shopify a la clave del scraper y al grupo `http` o `browser`. La clave es el dominio sin TLD, en minúsculas. Se siembra con `pnpm seed:carriers`, que no sobrescribe ediciones manuales, y se cachea según `CARRIERS_CACHE_TTL_MS` (300000).
+
+Camoufox no está disponible en Vercel; ahí se usa Playwright Firefox como respaldo.
+
+---
+
+## 🗄️ Colecciones (MongoDB)
+
+| Colección | Contenido |
+|---|---|
+| `orders` | Pedido: cliente, direcciones, productos, factura, canal (`pedidos_online` u `omnicanalidad`), método de entrega |
+| `fulfillments` | Envío: guía, transportadora, estado, fechas, contador de novedades |
+| `events` | Historial de cambios (`STATUS_CHANGED`, `INVOICE_UPDATED`, `NOTIFICATION_SENT`…) |
+| `notifications` | Cola de WhatsApp, idempotente por `dedupeKey` |
+| `whatsapp_templates` | Plantilla por disparador (`key`, `name`, `language`, `params`, `enabled`) |
+| `whatsapp_inbound` | Mensajes entrantes y respuesta enviada (se borran a los 30 días) |
+| `shopify_sessions` | Tokens OAuth de Shopify |
+| `carriers` | Diccionario de transportadoras |
+
+---
+
+## 🛍️ App de Shopify
+
+La app es una custom app de Partners instalada en una tienda de otra organización. Por eso no existe un token `shpat_` estático y se usa OAuth con tokens offline expiring: el access token dura 1 h y el refresh token dura 90 días y rota en cada refresco.
+
+1. Define `SHOPIFY_STORE`, `SHOPIFY_CLIENT_ID` y `SHOPIFY_CLIENT_SECRET`. `SHOPIFY_APP_URL` es opcional.
+2. Corre `shopify app deploy` para publicar `shopify.app.toml` (`application_url = /app`, `embedded = true`, `redirect_urls`). Repite este paso cada vez que cambie el toml.
+3. Abre la app desde el admin. La primera vez, o con `/api/shopify/install?force=1`, se ejecuta OAuth. Los tokens se guardan en `shopify_sessions` y se refrescan solos.
+4. Si el refresh token caduca o Shopify responde 401, vuelve a instalar.
+
+`SHOPIFY_ADMIN_ACCESS_TOKEN` es un override legacy: si está definido, se usa ese token y se omite OAuth.
+
+Las custom apps de Partners instaladas fuera de la organización necesitan un IP allowlist en Shopify. Para Vercel usa los ASN 14618 y 16509, limitados a United States.
+
+### Panel embebido
+
+El panel muestra:
+
+- Resumen: pedidos, ventas, ticket promedio, % facturado, entregas, SLA, novedades abiertas, envíos atascados.
+- Facturación: facturados contra sin facturar, por canal y por día.
+- Guías por estado: las creadas en el periodo y el estado actual.
+- Transportadoras: envíos, días de entrega (promedio, mínimo, máximo), % dentro del SLA, % con novedad.
+- Novedades: abiertas, motivos, tiempo de resolución.
+- Envíos atascados: guías sin movimiento hace más de `stuckDays` días.
+- Tiempos internos: de pago a factura y de factura a despacho.
+- WhatsApp y destinos principales.
+
+Cada tabla se exporta a CSV (separador `;`, UTF-8 con BOM). El buscador y el botón **Historial** muestran los eventos de cada guía.
+
+El tiempo de entrega se calcula como `lastCarrierUpdateAt − fulfillmentCreatedAt` en las guías `Entregado`. El SLA por defecto se configura con `DASHBOARD_SLA_DAYS` (5).
+
+---
+
+## 💬 WhatsApp
+
+### Notificaciones
+
+Los cambios de estado encolan mensajes en `notifications` y los crons los envían.
+
+| Disparador | Cuándo |
+|---|---|
+| `paid` | Pedido pagado (se envía de inmediato desde `/receive`) |
+| `invoice` | Factura detectada |
+| `shipped` | De `Preparando` a `Enviado` |
+| `in_transit` | `En camino` |
+| `novelty` / `novelty_resolved` | Entra en `Novedad` o sale de ella |
+| `delivered` | `Entregado` |
+
+Los pedidos con recogida en tienda solo reciben `paid` e `invoice`.
+
+Reintentos: hasta 3, a la 1 h y a las 3 h. Si el token es inválido, el intento no cuenta y se detiene el lote. Los mensajes pendientes caducan tras `NOTIFY_MAX_AGE_HOURS` (48).
+
+Plantillas: `pnpm seed:whatsapp` las siembra sin sobrescribir las existentes. Se editan en `whatsapp_templates`; una plantilla con `enabled: false` no envía.
+
+### Respuesta automática (línea informativa)
+
+Cada mensaje entrante recibe la plantilla `linea_informativa` (`es_CO`, sin variables). Las reacciones y los mensajes de sistema se ignoran. Los reintentos de Meta se descartan por `wamid`. `WHATSAPP_AUTOREPLY_COOLDOWN_MIN` evita repetir la respuesta al mismo cliente.
+
+Configuración en Meta:
+
+1. Ve a App → WhatsApp → Configuración → Webhook.
+2. Usa la URL `https://<dominio>/api/whatsapp/webhook` y como verify token el valor de `WHATSAPP_VERIFY_TOKEN`.
+3. Suscribe el campo `messages`.
+4. Pon la app en modo Live.
+5. Verifica que la cuenta de WhatsApp Business (WABA) esté suscrita a la app con `GET /{WABA_ID}/subscribed_apps`. Si no lo está, usa `POST` en la misma ruta.
+
+Cada POST deja en el log una línea `[whatsapp-webhook] {...}` con un resumen sin datos personales: campo, `phone_number_id` recibido y esperado, tipos de mensaje.
+
+---
+
+## 🔧 Variables de entorno
+
+Ver `.env.example`. Las principales:
+
+| Variable | Uso |
+|---|---|
+| `MONGODB_URI` | MongoDB Atlas |
+| `JWT_SECRET`, `API_CLIENT_ID`, `API_CLIENT_SECRET`, `JWT_EXPIRES_IN` | Autenticación JWT |
+| `API_KEY_SHOPIFY_FLOW`, `CRON_SECRET`, `CRON_TIME_BUDGET_MS` | Shopify Flow y crons |
+| `SHOPIFY_STORE`, `SHOPIFY_CLIENT_ID`, `SHOPIFY_CLIENT_SECRET`, `SHOPIFY_API_VERSION` | App de Shopify |
+| `TRACKING_BROWSER_MAX`, `CARRIERS_CACHE_TTL_MS` | Rastreo |
+| `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_API_VERSION` | WhatsApp Cloud API |
+| `WHATSAPP_NOTIFICATIONS_ENABLED` | `false` no encola ni envía (usar en Preview) |
+| `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_APP_SECRET` | Webhook (el App Secret es obligatorio) |
+| `WHATSAPP_AUTOREPLY_*` | Respuesta automática: activación, plantilla, idioma, cooldown |
+| `DASHBOARD_SLA_DAYS` | SLA del panel |
+
+En Vercel, después de cambiar una variable hay que hacer redeploy. Preview y Production comparten `MONGODB_URI`.
+
+---
+
+## 📥 Migración y seeds
+
+```bash
+pnpm seed:carriers
+pnpm seed:whatsapp
+node scripts/migrate-billing.js --file=ruta/pedidos_online.tsv --channel=pedidos_online
+node scripts/migrate-billing.js --file=ruta/omnicanalidad.tsv --channel=omnicanalidad
+node scripts/migrate-shipments.js --file=ruta/shipments.csv
 ```
 
-Procesa múltiples guías de diferentes transportadoras en paralelo con control de concurrencia.
-
-**Cuerpo de la petición (JSON):**
-```json
-{
-  "concurrency": 3,
-  "items": [
-    { "guia": "222602956225", "transportadora": "aldia" },
-    { "guia": "987654321", "transportadora": "servientrega" }
-  ]
-}
-```
-
-**Respuesta de ejemplo:**
-```json
-{
-  "success": true,
-  "total": 2,
-  "processed": 2,
-  "successful": 2,
-  "failed": 0,
-  "results": [
-    {
-      "guia": "222602956225",
-      "transportadora": "aldia",
-      "success": true,
-      "data": { ... }
-    },
-    {
-      "guia": "987654321",
-      "transportadora": "servientrega",
-      "success": true,
-      "data": { ... }
-    }
-  ]
-}
-```
+En `shipments.csv`, exporta `_order_id` y `_fulfillment_id` como texto. Si no, la notación científica los trunca.
 
 ---
 
 ## 🧪 Tests
 
 ```bash
-# Ejecutar en desarrollo
-pnpm run dev
-
-# Ejecutar en modo DEBUG (los navegadores de los scrapers se abrirán de forma visible)
-pnpm run debug
-
-# Ejecutar todos los tests
-pnpm test
-
-# O ejecutar uno específico
-node tests/test_veloenvios.js
+pnpm test                       # scrapers y batch
+pnpm test:orders                # también: auth, carriers, tracking-sync, whatsapp,
+pnpm test:dashboard             #   notifications, shopify-auth, whatsapp-webhook
 ```
 
----
-
-## 📝 Notas técnicas
-
-- **Stealth Mode**: Se utiliza `puppeteer-extra-plugin-stealth` para evadir detecciones de bots básicas.
-- **Camoufox**: Implementado específicamente para **Transprensa** debido a sus estrictas políticas de seguridad.
-- **Arquitectura**: Cada servicio es independiente y devuelve un formato estandarizado para facilitar la integración.
-
----
-
-## 💬 Notificaciones WhatsApp
-
-Envío de mensajes (WhatsApp Cloud API) según el estado del pedido. Variables de entorno:
-
-- `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_API_VERSION` (por defecto `v25.0`)
-- `WHATSAPP_TRACKING_URL`: enlace de seguimiento enviado al cliente
-- `WHATSAPP_MAX_PER_RUN` (50): máximo de mensajes por corrida
-- `NOTIFY_MAX_AGE_HOURS` (48): edad máxima de un evento para notificarlo
-- `WHATSAPP_TEMPLATES_CACHE_TTL_MS` (300000): caché de plantillas
-- `WHATSAPP_NOTIFICATIONS_ENABLED` (true): con `false` no se encolan ni se envían notificaciones. Usar en Preview.
-
-### Respuesta automática (línea informativa)
-
-Webhook `GET|POST /api/whatsapp/webhook`. Cada mensaje entrante recibe la plantilla `linea_informativa` (sin variables). Los reintentos de Meta se descartan por `wamid` (colección `whatsapp_inbound`, TTL 30 días).
-
-- `WHATSAPP_VERIFY_TOKEN`: token de verificación configurado en Meta
-- `WHATSAPP_APP_SECRET`: App Secret de Meta, valida `X-Hub-Signature-256` (obligatorio)
-- `WHATSAPP_AUTOREPLY_ENABLED` (true), `WHATSAPP_AUTOREPLY_TEMPLATE` (`linea_informativa`), `WHATSAPP_AUTOREPLY_LANGUAGE` (`es_CO`)
-- `WHATSAPP_AUTOREPLY_COOLDOWN_MIN` (0): minutos sin repetir la respuesta al mismo cliente
-
-Configuración en Meta: App → WhatsApp → Configuración → Webhook. URL `https://<dominio>/api/whatsapp/webhook`, token = `WHATSAPP_VERIFY_TOKEN`, suscribir el campo `messages`.
-
-Plantillas: `pnpm seed:whatsapp` las siembra sin sobrescribir las existentes. Se editan en MongoDB Atlas, colección `whatsapp_templates`, con los campos `key`, `name`, `language`, `params` y `enabled`. Una plantilla con `enabled: false` no envía mensajes.
-
-## 🔐 Instalación de la app de Shopify (OAuth)
-
-La app es una custom app de Partners instalada en una tienda fuera de la organización, por lo que no existe un token `shpat_` estático. Se usa OAuth con tokens offline con expiración.
-
-1. Definir `SHOPIFY_STORE`, `SHOPIFY_CLIENT_ID` y `SHOPIFY_CLIENT_SECRET` (y opcionalmente `SHOPIFY_APP_URL`).
-2. Ejecutar `shopify app deploy` para publicar `application_url` y `redirect_urls`.
-3. Abrir `/api/shopify/install` en el navegador y aprobar la instalación.
-4. Los tokens se guardan en MongoDB (colección `shopify_sessions`) y se refrescan automáticamente (el access token dura 1 hora; el refresh token rota en cada refresco).
-5. Si el refresh token muere (90 días sin uso o respuesta 401), volver a abrir `/api/shopify/install`.
-
-`SHOPIFY_ADMIN_ACCESS_TOKEN` queda como override legacy: si está definido se usa y se omite OAuth.
-
-Nota: una custom app de Partners fuera de la organización requiere allowlist de IPs en Shopify (ASN 14618, 16509, United States).
-
-## 📊 Panel embebido en Shopify
-
-La app se abre dentro del admin de Shopify (`embedded = true`, `application_url = /app`). La página usa App Bridge y Polaris web components; los datos salen de `GET /api/dashboard/metrics`, autenticado con el session token de App Bridge (JWT HS256 firmado con `SHOPIFY_CLIENT_SECRET`, `aud` = `SHOPIFY_CLIENT_ID`, `dest` = `SHOPIFY_STORE`).
-
-Parámetros: `days` (30) o `from`/`to` (`YYYY-MM-DD`, hora Colombia), `stuckDays` (5), `slaDays` (`DASHBOARD_SLA_DAYS`, 5).
-
-KPIs: pedidos, ventas, ticket promedio, facturados vs sin facturar (por canal y por día), guías por estado (periodo y actual), envíos y tiempo promedio de entrega por transportadora, % dentro de SLA, novedades (abiertas, motivos, tasa por transportadora, tiempo de resolución), envíos atascados, tiempos internos (pago → factura, factura → despacho), notificaciones WhatsApp y destinos principales.
-
-Cada tabla tiene **Exportar CSV** (separador `;`, UTF-8 con BOM para Excel). Listas completas (hasta 10.000 filas): `GET /api/dashboard/export/:dataset` con `shipments` (envíos del periodo), `novelty` o `stuck`.
-
-Historial de una guía: buscador por guía o número de pedido (`GET /api/dashboard/shipments?q=`) y botón **Historial** en las listas (`GET /api/dashboard/shipments/:id/events`, eventos de la guía y del pedido).
-
-Tiempo de entrega = `lastCarrierUpdateAt − fulfillmentCreatedAt` en guías `Entregado`. Tras cambiar `shopify.app.toml`, publicar con `shopify app deploy`.
-
-## 🚚 Diccionario de transportadoras
-
-Colección `carriers` en MongoDB. `key` es el dominio sin TLD en minúsculas. `pnpm seed:carriers` la siembra sin sobrescribir ediciones manuales. Se cachea 5 minutos (`CARRIERS_CACHE_TTL_MS`, 300000 ms).
+`test:auth` necesita `JWT_SECRET`, `API_CLIENT_ID` y `API_CLIENT_SECRET` en `.env`.
