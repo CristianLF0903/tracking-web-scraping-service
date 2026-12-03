@@ -47,6 +47,7 @@ const notificationSchema = new mongoose.Schema(
     }
 );
 
+notificationSchema.index({ createdAt: -1 }); // panel: rango por fecha
 notificationSchema.index({ status: 1, nextAttemptAt: 1, createdAt: 1 }); // cron notifications: cola
 
 const Notification =

@@ -51,6 +51,7 @@ const fulfillmentSchema = new mongoose.Schema(
     }
 );
 
+fulfillmentSchema.index({ fulfillmentCreatedAt: -1 }); // panel: rango por fecha de envío
 fulfillmentSchema.index({ status: 1, lastShopifyCheckAt: 1 }); // cron complete-orders: rotación
 fulfillmentSchema.index({ status: 1, lastCarrierCheckAt: 1 }); // cron tracking-sync: rotación
 fulfillmentSchema.index({ trackingGroup: 1, status: 1, lastCarrierCheckAt: 1 }); // cron tracking-sync: selección por grupo

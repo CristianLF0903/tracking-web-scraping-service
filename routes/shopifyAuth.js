@@ -108,10 +108,8 @@ router.get('/callback', async (req, res) => {
     );
     clearTokenCache();
 
-    return res
-        .status(200)
-        .type('html')
-        .send('<!doctype html><meta charset="utf-8"><title>Shopify</title><p>App instalada correctamente.</p>');
+    // App embebida: volver al panel dentro del admin de Shopify
+    return res.redirect(302, `https://${shop}/admin/apps/${clientId}`);
 });
 
 export default router;

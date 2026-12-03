@@ -8,6 +8,7 @@ import fulfillmentsRoutes from './routes/fulfillments.js';
 import cronRoutes from './routes/cron.js';
 import shopifyAuthRoutes from './routes/shopifyAuth.js';
 import whatsappWebhookRoutes from './routes/whatsappWebhook.js';
+import { appPageRouter, dashboardApiRouter } from './routes/dashboard.js';
 import { verifyCronSecret, verifyToken, verifyTokenOrApiKey } from './middlewares/auth.js';
 import { ensureDBConnection } from './lib/mongodb.js';
 
@@ -33,6 +34,8 @@ app.use('/api/orders', verifyTokenOrApiKey, ensureDBConnection, ordersRoutes);
 app.use('/api/fulfillments', verifyTokenOrApiKey, ensureDBConnection, fulfillmentsRoutes);
 app.use('/api/shopify', ensureDBConnection, shopifyAuthRoutes);
 app.use('/api/whatsapp', whatsappWebhookRoutes);
+app.use('/api/dashboard', dashboardApiRouter);
+app.use('/app', appPageRouter);
 app.use('/api/cron', verifyCronSecret, ensureDBConnection, cronRoutes);
 
 // ─── Health check ─────────────────────────────────────────────────────────────

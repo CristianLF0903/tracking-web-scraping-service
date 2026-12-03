@@ -4,8 +4,8 @@
 
 client_id = "853c566ea4e61323b051ba0cf83ff061"
 name = "tracking-madecentro"
-application_url = "https://tracking-web-scraping-service.vercel.app/api/shopify/install"
-embedded = false
+application_url = "https://tracking-web-scraping-service.vercel.app/app"
+embedded = true
 
 [access_scopes]
 # read/write_merchant_managed_fulfillment_orders: fulfillmentCreate y fulfillmentTrackingInfoUpdate (carga de guías, ej. Exxe)
