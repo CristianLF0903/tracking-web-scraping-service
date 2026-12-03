@@ -7,6 +7,7 @@ import ordersRoutes from './routes/orders.js';
 import fulfillmentsRoutes from './routes/fulfillments.js';
 import cronRoutes from './routes/cron.js';
 import shopifyAuthRoutes from './routes/shopifyAuth.js';
+import whatsappWebhookRoutes from './routes/whatsappWebhook.js';
 import { verifyCronSecret, verifyToken, verifyTokenOrApiKey } from './middlewares/auth.js';
 import { ensureDBConnection } from './lib/mongodb.js';
 
@@ -15,7 +16,14 @@ const app = express();
 // ─── Middlewares ──────────────────────────────────────────────────────────────
 app.use(cors());
 app.use(morgan('dev'));
-app.use(express.json());
+app.use(
+    express.json({
+        // Body crudo para validar la firma del webhook de WhatsApp
+        verify: (req, _res, buf) => {
+            req.rawBody = buf;
+        },
+    })
+);
 app.use(express.urlencoded({ extended: true }));
 
 // ─── Routes ───────────────────────────────────────────────────────────────────
@@ -24,6 +32,7 @@ app.use('/api/tracking', verifyToken, trackingRoutes);
 app.use('/api/orders', verifyTokenOrApiKey, ensureDBConnection, ordersRoutes);
 app.use('/api/fulfillments', verifyTokenOrApiKey, ensureDBConnection, fulfillmentsRoutes);
 app.use('/api/shopify', ensureDBConnection, shopifyAuthRoutes);
+app.use('/api/whatsapp', whatsappWebhookRoutes);
 app.use('/api/cron', verifyCronSecret, ensureDBConnection, cronRoutes);
 
 // ─── Health check ─────────────────────────────────────────────────────────────
