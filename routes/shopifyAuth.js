@@ -41,7 +41,15 @@ function missingScopes(granted, required) {
         });
 }
 
-router.get('/install', (req, res) => {
+// Sesión utilizable: refresh token vigente y scopes completos
+async function hasUsableSession(shop) {
+    const session = await ShopifySession.findById(shop).lean();
+    if (!session?.refreshToken) return false;
+    if (session.refreshTokenExpiresAt && new Date(session.refreshTokenExpiresAt) <= new Date()) return false;
+    return missingScopes(session.scope, getShopifyScopes()).length === 0;
+}
+
+router.get('/install', async (req, res) => {
     const clientId = process.env.SHOPIFY_CLIENT_ID;
     const clientSecret = process.env.SHOPIFY_CLIENT_SECRET;
     if (!clientId || !clientSecret) {
@@ -51,6 +59,18 @@ router.get('/install', (req, res) => {
     const shop = resolveShop(req.query.shop);
     if (!shop) {
         return res.status(400).json({ success: false, message: 'Tienda inválida.' });
+    }
+
+    // Apertura desde el admin con la app ya instalada: ir al panel en vez de repetir OAuth
+    if (req.query.force !== '1' && req.query.hmac && verifyHmac(req.query, clientSecret)) {
+        try {
+            if (await hasUsableSession(shop)) {
+                const qs = new URLSearchParams(req.query).toString();
+                return res.redirect(302, `/app?${qs}`);
+            }
+        } catch (err) {
+            console.warn('[shopify-install] no se pudo leer la sesión:', err?.message || err);
+        }
     }
 
     const url = buildAuthorizeUrl({
