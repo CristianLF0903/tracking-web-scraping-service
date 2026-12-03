@@ -36,6 +36,18 @@ export function renderDashboardPage({ apiKey }) {
   .muted { color: #8a8a8a; font-size: 12px; }
   .err { color: #c70a24; }
   a { color: #005bd3; }
+  .bar { display: flex; justify-content: flex-end; gap: 8px; margin: 8px 0 4px; }
+  button.lnk { background: none; border: 1px solid #c9c9c9; border-radius: 8px; padding: 3px 10px; font: inherit; font-size: 12px; cursor: pointer; color: #303030; }
+  button.lnk:hover { background: #f1f1f1; }
+  body, dialog#hist { font-family: -apple-system, BlinkMacSystemFont, "San Francisco", "Segoe UI", Roboto, "Helvetica Neue", sans-serif; }
+  dialog#hist { width: min(900px, 95vw); border: none; border-radius: 12px; padding: 0; box-shadow: 0 10px 40px rgba(0,0,0,.25); }
+  dialog#hist::backdrop { background: rgba(0,0,0,.35); }
+  .dlg-head { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px; border-bottom: 1px solid #ebebeb; }
+  .dlg-body { padding: 12px 16px 16px; max-height: 70vh; overflow: auto; }
+  .meta { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 6px 16px; font-size: 13px; margin-bottom: 12px; }
+  .meta b { color: #616161; font-weight: 500; }
+  .search { display: flex; gap: 8px; align-items: center; }
+  .search input { font: inherit; padding: 6px 8px; border: 1px solid #c9c9c9; border-radius: 8px; width: 260px; }
 </style>
 </head>
 <body>
@@ -64,6 +76,14 @@ export function renderDashboardPage({ apiKey }) {
 
   <s-section heading="Resumen"><div class="kpis" id="kpis"></div></s-section>
 
+  <s-section heading="Buscar guía o pedido">
+    <div class="search">
+      <input id="q" placeholder="Número de guía o de pedido (mín. 3 caracteres)" />
+      <s-button id="searchBtn">Buscar</s-button>
+    </div>
+    <div class="scroll" id="tblSearch" style="margin-top:8px"></div>
+  </s-section>
+
   <s-section heading="Facturación">
     <div class="two">
       <div class="chart"><canvas id="chInvoice"></canvas></div>
@@ -84,6 +104,7 @@ export function renderDashboardPage({ apiKey }) {
       <div class="chart"><canvas id="chCarrierShip"></canvas></div>
       <div class="chart"><canvas id="chCarrierDays"></canvas></div>
     </div>
+    <div class="bar"><button class="lnk" data-export="shipments">Exportar todos los envíos del periodo (CSV)</button></div>
     <div class="scroll" id="tblCarriers"></div>
     <p class="muted">Tiempo de entrega = creación del envío hasta la última actualización de la transportadora en guías entregadas.</p>
   </s-section>
@@ -123,6 +144,11 @@ export function renderDashboardPage({ apiKey }) {
   </s-section>
 </s-page>
 
+<dialog id="hist">
+  <div class="dlg-head"><strong id="histTitle">Historial de la guía</strong><button class="lnk" id="histClose">Cerrar</button></div>
+  <div class="dlg-body"><div class="meta" id="histMeta"></div><div id="histEvents"></div></div>
+</dialog>
+
 <script>
 (function () {
   const $ = (id) => document.getElementById(id);
@@ -150,8 +176,21 @@ export function renderDashboardPage({ apiKey }) {
     return '<div class="kpi ' + (tone || '') + '"><div class="label">' + esc(label) + '</div><div class="value">' + esc(value) + '</div>' + (hint ? '<div class="hint">' + esc(hint) + '</div>' : '') + '</div>';
   }
 
-  function table(cols, rows) {
+  const csvTables = {};
+  let tableSeq = 0;
+  // Tabla con botón de exportación CSV (datos ya cargados). opts.full = dataset del servidor (lista completa)
+  function table(cols, rows, opts) {
+    opts = opts || {};
     if (!rows.length) return '<p class="muted">Sin datos.</p>';
+    const key = 't' + (++tableSeq);
+    csvTables[key] = { cols: cols, rows: rows, name: opts.name || 'tabla' };
+    const bar = '<div class="bar">' +
+      (opts.full ? '<button class="lnk" data-export="' + esc(opts.full) + '">Exportar lista completa (CSV)</button>' : '') +
+      '<button class="lnk" data-csv="' + key + '">Exportar CSV</button></div>';
+    return bar + tableHtml(cols, rows);
+  }
+
+  function tableHtml(cols, rows) {
     const head = cols.map((c) => '<th class="' + (c.num ? 'num' : '') + '">' + esc(c.label) + '</th>').join('');
     const body = rows.map((r) => '<tr>' + cols.map((c) => '<td class="' + (c.num ? 'num' : '') + '">' + (c.html ? c.html(r) : esc(c.value(r))) + '</td>').join('') + '</tr>').join('');
     return '<table class="t"><thead><tr>' + head + '</tr></thead><tbody>' + body + '</tbody></table>';
@@ -160,16 +199,123 @@ export function renderDashboardPage({ apiKey }) {
   const orderLink = (r) => '<a href="shopify://admin/orders/' + encodeURIComponent(r.orderId) + '" target="_top">' + esc(r.orderNumber || r.orderId) + '</a>';
   const guideLink = (r) => r.trackingUrl ? '<a href="' + esc(r.trackingUrl) + '" target="_blank" rel="noopener">' + esc(r.trackingNumber) + '</a>' : esc(r.trackingNumber);
   const shipCols = [
-    { label: 'Pedido', html: orderLink },
+    { label: 'Pedido', html: orderLink, csv: (r) => r.orderNumber || r.orderId },
     { label: 'Cliente', value: (r) => r.customer },
     { label: 'Ciudad', value: (r) => r.city },
     { label: 'Transportadora', value: (r) => r.carrier },
-    { label: 'Guía', html: guideLink },
+    { label: 'Guía', html: guideLink, csv: (r) => r.trackingNumber },
     { label: 'Estado', value: (r) => r.status },
     { label: 'Detalle', value: (r) => r.estadoOriginal },
-    { label: 'Creado', value: (r) => date(r.fulfillmentCreatedAt) },
-    { label: 'Últ. movimiento', value: (r) => date(r.lastCarrierUpdateAt) },
+    { label: 'Creado', value: (r) => date(r.fulfillmentCreatedAt), csv: (r) => r.fulfillmentCreatedAt },
+    { label: 'Últ. movimiento', value: (r) => date(r.lastCarrierUpdateAt), csv: (r) => r.lastCarrierUpdateAt },
+    { label: '', noCsv: true, html: (r) => '<button class="lnk" data-hist="' + esc(r._id) + '">Historial</button>' },
   ];
+
+  function csvCell(v) {
+    const s = v === null || v === undefined ? '' : String(v);
+    return /[;"\\r\\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  }
+
+  function download(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  }
+
+  function exportLocal(key) {
+    const t = csvTables[key];
+    if (!t) return;
+    const cols = t.cols.filter((c) => !c.noCsv);
+    const lines = [cols.map((c) => csvCell(c.label)).join(';')];
+    t.rows.forEach((r) => lines.push(cols.map((c) => csvCell(c.csv ? c.csv(r) : c.value(r))).join(';')));
+    download(new Blob(['\\uFEFF' + lines.join('\\r\\n')], { type: 'text/csv;charset=utf-8' }), t.name + '-' + new Date().toISOString().slice(0, 10) + '.csv');
+  }
+
+  async function authFetch(path) {
+    const token = await shopify.idToken();
+    return fetch(path, { headers: { Authorization: 'Bearer ' + token } });
+  }
+
+  async function exportRemote(dataset, btn) {
+    btn.disabled = true;
+    const label = btn.textContent;
+    btn.textContent = 'Generando…';
+    try {
+      const r = await authFetch('/api/dashboard/export/' + encodeURIComponent(dataset) + '?' + params());
+      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).message || 'HTTP ' + r.status);
+      download(await r.blob(), dataset + '-' + new Date().toISOString().slice(0, 10) + '.csv');
+      if (r.headers.get('X-Truncated') === 'true') shopify.toast.show('Exportación limitada a 10.000 filas');
+    } catch (e) {
+      shopify.toast.show('No se pudo exportar: ' + e.message, { isError: true });
+    } finally {
+      btn.disabled = false;
+      btn.textContent = label;
+    }
+  }
+
+  const EVENT_LABELS = {
+    ORDER_CREATED: 'Pedido creado', ORDER_UPDATED: 'Pedido actualizado', INVOICE_UPDATED: 'Factura',
+    FULFILLMENT_CREATED: 'Envío creado', FULFILLMENT_UPDATED: 'Envío actualizado', STATUS_CHANGED: 'Cambio de estado',
+    NOTIFICATION_SENT: 'WhatsApp enviado', NOTIFICATION_FAILED: 'WhatsApp fallido',
+  };
+  const SOURCE_LABELS = {
+    shopify_flow: 'Shopify Flow', cron_fulfillments: 'Cron envíos', cron_invoices: 'Cron facturas', cron_tracking: 'Cron tracking',
+    cron_notifications: 'Cron WhatsApp', scraper: 'Scraper', manual: 'Manual', migration: 'Migración',
+  };
+  const dtf = new Intl.DateTimeFormat('es-CO', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/Bogota' });
+  const fmtVal = (v) => (v === null || v === undefined || v === '' ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v));
+
+  async function openHistory(id) {
+    const dlg = $('hist');
+    $('histTitle').textContent = 'Historial de la guía';
+    $('histMeta').innerHTML = '';
+    $('histEvents').innerHTML = '<p class="muted">Cargando…</p>';
+    dlg.showModal();
+    try {
+      const r = await authFetch('/api/dashboard/shipments/' + encodeURIComponent(id) + '/events');
+      const body = await r.json();
+      if (!r.ok || !body.success) throw new Error(body.message || 'HTTP ' + r.status);
+      const s = body.data.shipment;
+      $('histTitle').textContent = 'Guía ' + (s.trackingNumber || '(sin número)') + ' · ' + (s.carrier || '');
+      $('histMeta').innerHTML = [
+        ['Pedido', orderLink(s)], ['Cliente', esc(s.customer)], ['Ciudad', esc(s.city)], ['Estado', esc(s.status)],
+        ['Detalle', esc(s.estadoOriginal)], ['Guía', guideLink(s)], ['Creado', esc(date(s.fulfillmentCreatedAt))],
+        ['Último movimiento', esc(date(s.lastCarrierUpdateAt))],
+      ].map((m) => '<div><b>' + m[0] + ':</b> ' + (m[1] || '—') + '</div>').join('');
+      const evCols = [
+        { label: 'Fecha', value: (e) => dtf.format(new Date(e.occurredAt)), csv: (e) => e.occurredAt },
+        { label: 'Evento', value: (e) => EVENT_LABELS[e.type] || e.type },
+        { label: 'Ámbito', value: (e) => (e.scope === 'guia' ? 'Guía' : 'Pedido') },
+        { label: 'Campo', value: (e) => e.field },
+        { label: 'Antes', value: (e) => fmtVal(e.previousValue) },
+        { label: 'Después', value: (e) => fmtVal(e.newValue) },
+        { label: 'Detalle transportadora', value: (e) => e.estadoOriginal },
+        { label: 'Origen', value: (e) => SOURCE_LABELS[e.source] || e.source },
+      ];
+      $('histEvents').innerHTML = table(evCols, body.data.events, { name: 'historial-' + (s.trackingNumber || id) });
+    } catch (e) {
+      $('histEvents').innerHTML = '<p class="err">No se pudo cargar el historial: ' + esc(e.message) + '</p>';
+    }
+  }
+
+  async function search() {
+    const q = $('q').value.trim();
+    if (q.length < 3) { $('tblSearch').innerHTML = '<p class="muted">Escribe al menos 3 caracteres.</p>'; return; }
+    $('tblSearch').innerHTML = '<p class="muted">Buscando…</p>';
+    try {
+      const r = await authFetch('/api/dashboard/shipments?q=' + encodeURIComponent(q));
+      const body = await r.json();
+      if (!r.ok || !body.success) throw new Error(body.message || 'HTTP ' + r.status);
+      $('tblSearch').innerHTML = table(shipCols, body.data, { name: 'busqueda' });
+    } catch (e) {
+      $('tblSearch').innerHTML = '<p class="err">' + esc(e.message) + '</p>';
+    }
+  }
 
   function params() {
     const p = new URLSearchParams();
@@ -189,8 +335,7 @@ export function renderDashboardPage({ apiKey }) {
     $('error').textContent = '';
     $('apply').loading = true;
     try {
-      const token = await shopify.idToken();
-      const r = await fetch('/api/dashboard/metrics?' + params(), { headers: { Authorization: 'Bearer ' + token } });
+      const r = await authFetch('/api/dashboard/metrics?' + params());
       const body = await r.json();
       if (!r.ok || !body.success) throw new Error(body.message || 'HTTP ' + r.status);
       render(body.data);
@@ -229,7 +374,7 @@ export function renderDashboardPage({ apiKey }) {
       { label: 'Pedidos', num: true, value: (r) => num(r.orders) },
       { label: 'Facturados', num: true, value: (r) => num(r.invoiced) },
       { label: 'Sin facturar', num: true, value: (r) => num(r.notInvoiced) },
-    ], d.invoices.byChannel);
+    ], d.invoices.byChannel, { name: 'facturacion-canal' });
 
     // Estados
     const statusChart = (id, map) => chart(id, { type: 'bar', data: { labels: STATUS, datasets: [{ label: 'Guías', data: STATUS.map((k) => map[k] || 0), backgroundColor: STATUS.map((k) => STATUS_COLORS[k]) }] }, options: { plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } } });
@@ -255,7 +400,7 @@ export function renderDashboardPage({ apiKey }) {
       { label: 'Mín', num: true, value: (r) => days(r.minDeliveryDays) },
       { label: 'Máx', num: true, value: (r) => days(r.maxDeliveryDays) },
       { label: '% en SLA', num: true, value: (r) => pctf(r.slaRate) },
-    ], c);
+    ], c, { name: 'transportadoras' });
 
     // Novedades
     const n = d.novelty;
@@ -267,14 +412,14 @@ export function renderDashboardPage({ apiKey }) {
     $('tblReasons').innerHTML = table([
       { label: 'Motivo (transportadora)', value: (r) => r.reason },
       { label: 'Veces', num: true, value: (r) => num(r.count) },
-    ], n.reasons);
+    ], n.reasons, { name: 'motivos-novedad' });
     chart('chNoveltyRate', { type: 'bar', data: { labels: c.map((x) => x.carrier), datasets: [{ label: '% envíos con novedad', data: c.map((x) => x.noveltyRate), backgroundColor: '#e0a100' }] }, options: { indexAxis: 'y', plugins: { legend: { display: false } } } });
-    $('tblNovelty').innerHTML = table(shipCols, n.list);
+    $('tblNovelty').innerHTML = table(shipCols, n.list, { name: 'novedades', full: 'novelty' });
 
     // Atascados
     $('stuckInfo').textContent = num(d.stuck.total) + ' guías en Enviado, En camino o Novedad sin movimiento hace más de ' + d.stuck.days + ' días (50 más antiguas).';
     chart('chStuck', { type: 'bar', data: { labels: d.stuck.byCarrier.map((x) => x.carrier), datasets: [{ label: 'Atascados', data: d.stuck.byCarrier.map((x) => x.count), backgroundColor: '#c70a24' }] }, options: { indexAxis: 'y', plugins: { legend: { display: false } } } });
-    $('tblStuck').innerHTML = table(shipCols, d.stuck.list);
+    $('tblStuck').innerHTML = table(shipCols, d.stuck.list, { name: 'atascados', full: 'stuck' });
 
     // Tiempos internos
     const it = d.internalTimes;
@@ -300,7 +445,7 @@ export function renderDashboardPage({ apiKey }) {
       { label: 'Fallidas', num: true, value: (r) => num(r.failed || 0) },
       { label: 'Omitidas', num: true, value: (r) => num(r.skipped || 0) },
       { label: 'Expiradas', num: true, value: (r) => num(r.expired || 0) },
-    ], w.byTrigger);
+    ], w.byTrigger, { name: 'whatsapp' });
 
     // Destinos
     const pv = d.destinations.provinces;
@@ -309,7 +454,7 @@ export function renderDashboardPage({ apiKey }) {
       { label: 'Ciudad', value: (r) => r.city },
       { label: 'Departamento', value: (r) => r.province },
       { label: 'Pedidos', num: true, value: (r) => num(r.orders) },
-    ], d.destinations.cities);
+    ], d.destinations.cities, { name: 'ciudades' });
   }
 
   $('preset').addEventListener('change', () => {
@@ -318,6 +463,16 @@ export function renderDashboardPage({ apiKey }) {
     $('to').disabled = !custom;
   });
   $('apply').addEventListener('click', load);
+  $('searchBtn').addEventListener('click', search);
+  $('q').addEventListener('keydown', (e) => { if (e.key === 'Enter') search(); });
+  $('histClose').addEventListener('click', () => $('hist').close());
+  document.addEventListener('click', (e) => {
+    const t = e.target.closest('[data-csv],[data-export],[data-hist]');
+    if (!t) return;
+    if (t.dataset.csv) exportLocal(t.dataset.csv);
+    else if (t.dataset.export) exportRemote(t.dataset.export, t);
+    else if (t.dataset.hist) openHistory(t.dataset.hist);
+  });
   load();
 })();
 </script>

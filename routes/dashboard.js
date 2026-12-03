@@ -1,7 +1,13 @@
 import { Router } from 'express';
 import { ensureDBConnection } from '../lib/mongodb.js';
 import { requireShopifySession } from '../middlewares/shopifySession.js';
-import { parseRange, getDashboardMetrics } from '../services/dashboard.js';
+import {
+    parseRange,
+    getDashboardMetrics,
+    exportDataset,
+    searchShipments,
+    getShipmentHistory,
+} from '../services/dashboard.js';
 import { renderDashboardPage } from '../views/dashboardPage.js';
 
 // ─── GET /app — página embebida en el admin de Shopify ───────────────────────
@@ -31,6 +37,49 @@ dashboardApiRouter.get('/metrics', requireShopifySession, ensureDBConnection, as
     } catch (error) {
         const statusCode = error.statusCode || 500;
         console.error('Error en GET /api/dashboard/metrics:', error.message);
+        return res.status(statusCode).json({ success: false, message: error.message });
+    }
+});
+
+// ─── GET /api/dashboard/export/:dataset — CSV completo (shipments|novelty|stuck)
+dashboardApiRouter.get('/export/:dataset', requireShopifySession, ensureDBConnection, async (req, res) => {
+    try {
+        const range = parseRange(req.query);
+        const { csv, count, truncated } = await exportDataset(req.params.dataset, range);
+        const day = new Date().toISOString().slice(0, 10);
+        res.set('Cache-Control', 'private, no-store');
+        res.set('X-Row-Count', String(count));
+        res.set('X-Truncated', String(truncated));
+        res.set('Content-Disposition', `attachment; filename="${req.params.dataset}-${day}.csv"`);
+        return res.status(200).type('text/csv; charset=utf-8').send(csv);
+    } catch (error) {
+        const statusCode = error.statusCode || 500;
+        console.error('Error en GET /api/dashboard/export:', error.message);
+        return res.status(statusCode).json({ success: false, message: error.message });
+    }
+});
+
+// ─── GET /api/dashboard/shipments?q= — buscar guía o pedido ──────────────────
+dashboardApiRouter.get('/shipments', requireShopifySession, ensureDBConnection, async (req, res) => {
+    try {
+        const data = await searchShipments(req.query.q);
+        res.set('Cache-Control', 'private, no-store');
+        return res.json({ success: true, data });
+    } catch (error) {
+        console.error('Error en GET /api/dashboard/shipments:', error.message);
+        return res.status(500).json({ success: false, message: error.message });
+    }
+});
+
+// ─── GET /api/dashboard/shipments/:id/events — historial de la guía ──────────
+dashboardApiRouter.get('/shipments/:id/events', requireShopifySession, ensureDBConnection, async (req, res) => {
+    try {
+        const data = await getShipmentHistory(req.params.id);
+        res.set('Cache-Control', 'private, no-store');
+        return res.json({ success: true, data });
+    } catch (error) {
+        const statusCode = error.statusCode || 500;
+        console.error('Error en GET /api/dashboard/shipments/:id/events:', error.message);
         return res.status(statusCode).json({ success: false, message: error.message });
     }
 });

@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import OrderModel from '../models/Order.js';
 import FulfillmentModel from '../models/Fulfillment.js';
 import EventModel from '../models/Event.js';
@@ -455,5 +456,157 @@ export async function getDashboardMetrics(range, deps = {}) {
                 orders: c.orders,
             })),
         },
+    };
+}
+
+// ─── Exportación CSV y historial de guías ────────────────────────────────────
+
+const EXPORT_LIMIT = 10000;
+
+/**
+ * CSV compatible con Excel en español: separador `;`, BOM UTF-8, CRLF.
+ */
+export function toCsv(columns, rows) {
+    const cell = (v) => {
+        if (v === null || v === undefined) return '';
+        const s = v instanceof Date ? v.toISOString() : String(v);
+        return /[;"\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    };
+    const lines = [columns.map((c) => cell(c.label)).join(';')];
+    for (const r of rows) lines.push(columns.map((c) => cell(c.value(r))).join(';'));
+    return `\uFEFF${lines.join('\r\n')}\r\n`;
+}
+
+const SHIPMENT_COLUMNS = [
+    { label: 'Pedido', value: (r) => r.orderNumber || r.orderId },
+    { label: 'ID pedido', value: (r) => r.orderId },
+    { label: 'Cliente', value: (r) => r.customer },
+    { label: 'Documento', value: (r) => r.document },
+    { label: 'Ciudad', value: (r) => r.city },
+    { label: 'Departamento', value: (r) => r.province },
+    { label: 'Transportadora', value: (r) => r.carrier },
+    { label: 'Guía', value: (r) => r.trackingNumber },
+    { label: 'Estado', value: (r) => r.status },
+    { label: 'Detalle transportadora', value: (r) => r.estadoOriginal },
+    { label: 'Novedades', value: (r) => r.noveltySeq },
+    { label: 'Envío creado', value: (r) => r.fulfillmentCreatedAt },
+    { label: 'Último movimiento', value: (r) => r.lastCarrierUpdateAt },
+    { label: 'Días de entrega', value: (r) => (r.deliveryDays === null || r.deliveryDays === undefined ? '' : r.deliveryDays.toFixed(1).replace('.', ',')) },
+    { label: 'Factura', value: (r) => r.invoiceNumber },
+    { label: 'URL seguimiento', value: (r) => r.trackingUrl },
+];
+
+export const EXPORT_DATASETS = ['shipments', 'novelty', 'stuck'];
+
+/**
+ * Filas completas (sin límite de 50) para exportar a CSV.
+ */
+export async function exportDataset(name, range, deps = {}) {
+    const Fulfillment = deps.Fulfillment || FulfillmentModel;
+    const now = deps.now || new Date();
+    let match;
+    if (name === 'shipments') {
+        match = { fulfillmentCreatedAt: { $gte: range.from, $lte: range.to } };
+    } else if (name === 'novelty') {
+        match = { status: 'Novedad' };
+    } else if (name === 'stuck') {
+        const cutoff = new Date(now.getTime() - range.stuckDays * DAY_MS);
+        match = {
+            status: { $in: ACTIVE_STATUSES },
+            $or: [
+                { lastCarrierUpdateAt: { $lt: cutoff } },
+                { lastCarrierUpdateAt: null, fulfillmentCreatedAt: { $lt: cutoff } },
+            ],
+        };
+    } else {
+        const err = new Error(`Dataset inválido. Usar: ${EXPORT_DATASETS.join(', ')}`);
+        err.statusCode = 400;
+        throw err;
+    }
+    const rows = await Fulfillment.aggregate([
+        { $match: match },
+        { $sort: { fulfillmentCreatedAt: -1 } },
+        { $limit: EXPORT_LIMIT },
+        ...orderLookup,
+        {
+            $project: {
+                ...listProjection,
+                document: '$order.customer.document',
+                province: '$order.shippingAddress.province',
+                invoiceNumber: '$order.invoiceNumber',
+                noveltySeq: 1,
+                deliveryDays: deliveryDaysExpr,
+            },
+        },
+    ]);
+    return { csv: toCsv(SHIPMENT_COLUMNS, rows), count: rows.length, truncated: rows.length === EXPORT_LIMIT };
+}
+
+/**
+ * Busca guías por número (prefijo) o número de pedido.
+ */
+export async function searchShipments(q, deps = {}) {
+    const Fulfillment = deps.Fulfillment || FulfillmentModel;
+    const Order = deps.Order || OrderModel;
+    const term = String(q || '').trim();
+    if (term.length < 3) return [];
+    const safe = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const orders = await Order.find({ orderNumber: { $in: [term, `#${term.replace(/^#/, '')}`] } }, { _id: 1 }).lean();
+    const match = {
+        $or: [
+            { trackingNumber: { $regex: `^${safe}`, $options: 'i' } },
+            ...(orders.length ? [{ orderId: { $in: orders.map((o) => o._id) } }] : []),
+        ],
+    };
+    return Fulfillment.aggregate([
+        { $match: match },
+        { $sort: { fulfillmentCreatedAt: -1 } },
+        { $limit: 20 },
+        ...orderLookup,
+        { $project: listProjection },
+    ]);
+}
+
+/**
+ * Guía + eventos (de la guía y del pedido) en orden cronológico.
+ */
+export async function getShipmentHistory(fulfillmentId, deps = {}) {
+    const Fulfillment = deps.Fulfillment || FulfillmentModel;
+    const Event = deps.Event || EventModel;
+    if (!/^[a-f\d]{24}$/i.test(String(fulfillmentId))) {
+        const err = new Error('ID de guía inválido.');
+        err.statusCode = 400;
+        throw err;
+    }
+    const [shipment] = await Fulfillment.aggregate([
+        { $match: { _id: new mongoose.Types.ObjectId(String(fulfillmentId)) } },
+        ...orderLookup,
+        { $project: listProjection },
+    ]);
+    if (!shipment) {
+        const err = new Error('Guía no encontrada.');
+        err.statusCode = 404;
+        throw err;
+    }
+    const events = await Event.find({
+        orderId: shipment.orderId,
+        $or: [{ fulfillmentId: shipment._id }, { fulfillmentId: null }],
+    })
+        .sort({ occurredAt: 1 })
+        .limit(500)
+        .lean();
+    return {
+        shipment,
+        events: events.map((e) => ({
+            id: e._id,
+            type: e.type,
+            scope: e.fulfillmentId ? 'guia' : 'pedido',
+            field: e.field,
+            previousValue: e.previousValue,
+            newValue: e.newValue,
+            source: e.source,
+            estadoOriginal: e.metadata?.estadoOriginal || '',
+            occurredAt: e.occurredAt,
+        })),
     };
 }
