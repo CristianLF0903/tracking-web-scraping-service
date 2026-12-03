@@ -39,11 +39,17 @@ export function dedupeKeyFor({ trigger, orderId, fulfillmentId, noveltySeq = 0 }
     return `${trigger}:${fulfillmentId}`;
 }
 
+// Interruptor global: WHATSAPP_NOTIFICATIONS_ENABLED=false no encola ni envía
+export function notificationsEnabled() {
+    return String(process.env.WHATSAPP_NOTIFICATIONS_ENABLED ?? 'true').toLowerCase() !== 'false';
+}
+
 // Encola una notificación; nunca lanza
 export async function enqueueNotification(
     { trigger, orderId, fulfillmentId = null, noveltySeq = 0 },
     deps = {}
 ) {
+    if (!notificationsEnabled()) return { disabled: true };
     const Notification = deps.Notification || NotificationModel;
     try {
         const dedupeKey = dedupeKeyFor({ trigger, orderId, fulfillmentId, noveltySeq });
@@ -194,6 +200,7 @@ export async function dispatchPending(
     { budgetMs = 20000, limit = Number(process.env.WHATSAPP_MAX_PER_RUN) || 50, http } = {},
     deps = {}
 ) {
+    if (!notificationsEnabled()) return { disabled: 'flag_off' };
     if (!whatsappEnabled()) return { disabled: 'no_token' };
     const Notification = deps.Notification || NotificationModel;
     const result = {
@@ -255,6 +262,7 @@ export async function dispatchPending(
 // Envío inmediato de una notificación concreta; nunca lanza
 export async function dispatchByKey(key, { http, timeoutMs = 8000 } = {}, deps = {}) {
     try {
+        if (!notificationsEnabled()) return { disabled: 'flag_off' };
         if (!whatsappEnabled()) return { disabled: 'no_token' };
         const Notification = deps.Notification || NotificationModel;
         let timer;
