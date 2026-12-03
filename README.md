@@ -253,6 +253,10 @@ Parámetros: `days` (30) o `from`/`to` (`YYYY-MM-DD`, hora Colombia), `stuckDays
 
 KPIs: pedidos, ventas, ticket promedio, facturados vs sin facturar (por canal y por día), guías por estado (periodo y actual), envíos y tiempo promedio de entrega por transportadora, % dentro de SLA, novedades (abiertas, motivos, tasa por transportadora, tiempo de resolución), envíos atascados, tiempos internos (pago → factura, factura → despacho), notificaciones WhatsApp y destinos principales.
 
+Cada tabla tiene **Exportar CSV** (separador `;`, UTF-8 con BOM para Excel). Listas completas (hasta 10.000 filas): `GET /api/dashboard/export/:dataset` con `shipments` (envíos del periodo), `novelty` o `stuck`.
+
+Historial de una guía: buscador por guía o número de pedido (`GET /api/dashboard/shipments?q=`) y botón **Historial** en las listas (`GET /api/dashboard/shipments/:id/events`, eventos de la guía y del pedido).
+
 Tiempo de entrega = `lastCarrierUpdateAt − fulfillmentCreatedAt` en guías `Entregado`. Tras cambiar `shopify.app.toml`, publicar con `shopify app deploy`.
 
 ## 🚚 Diccionario de transportadoras
