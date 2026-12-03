@@ -21,6 +21,7 @@
 		"test:dashboard": "node tests/test_dashboard.js",
 		"migrate:billing": "node scripts/migrate-billing.js",
 		"migrate:shipments": "node scripts/migrate-shipments.js",
+		"migrate:orders": "node scripts/sync-orders-from-file.js",
 		"seed:carriers": "node scripts/seed-carriers.js",
 		"seed:whatsapp": "node scripts/seed-whatsapp-templates.js"
 	},
