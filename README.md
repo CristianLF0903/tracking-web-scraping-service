@@ -245,6 +245,16 @@ La app es una custom app de Partners instalada en una tienda fuera de la organiz
 
 Nota: una custom app de Partners fuera de la organización requiere allowlist de IPs en Shopify (ASN 14618, 16509, United States).
 
+## 📊 Panel embebido en Shopify
+
+La app se abre dentro del admin de Shopify (`embedded = true`, `application_url = /app`). La página usa App Bridge y Polaris web components; los datos salen de `GET /api/dashboard/metrics`, autenticado con el session token de App Bridge (JWT HS256 firmado con `SHOPIFY_CLIENT_SECRET`, `aud` = `SHOPIFY_CLIENT_ID`, `dest` = `SHOPIFY_STORE`).
+
+Parámetros: `days` (30) o `from`/`to` (`YYYY-MM-DD`, hora Colombia), `stuckDays` (5), `slaDays` (`DASHBOARD_SLA_DAYS`, 5).
+
+KPIs: pedidos, ventas, ticket promedio, facturados vs sin facturar (por canal y por día), guías por estado (periodo y actual), envíos y tiempo promedio de entrega por transportadora, % dentro de SLA, novedades (abiertas, motivos, tasa por transportadora, tiempo de resolución), envíos atascados, tiempos internos (pago → factura, factura → despacho), notificaciones WhatsApp y destinos principales.
+
+Tiempo de entrega = `lastCarrierUpdateAt − fulfillmentCreatedAt` en guías `Entregado`. Tras cambiar `shopify.app.toml`, publicar con `shopify app deploy`.
+
 ## 🚚 Diccionario de transportadoras
 
 Colección `carriers` en MongoDB. `key` es el dominio sin TLD en minúsculas. `pnpm seed:carriers` la siembra sin sobrescribir ediciones manuales. Se cachea 5 minutos (`CARRIERS_CACHE_TTL_MS`, 300000 ms).
