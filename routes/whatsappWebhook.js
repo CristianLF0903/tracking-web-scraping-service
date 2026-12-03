@@ -4,6 +4,22 @@ import { verifySignature, handleWebhook } from '../services/whatsappAutoReply.js
 
 const router = Router();
 
+// Resumen sin datos personales del payload (diagnóstico de entregas de Meta)
+function summarizePayload(body) {
+    const changes = (body?.entry || []).flatMap((e) => e?.changes || []);
+    return {
+        object: body?.object,
+        changes: changes.map((c) => ({
+            field: c?.field,
+            phoneNumberId: c?.value?.metadata?.phone_number_id,
+            expectedPhoneNumberId: process.env.WHATSAPP_PHONE_NUMBER_ID || null,
+            messages: (c?.value?.messages || []).map((m) => m?.type),
+            statuses: (c?.value?.statuses || []).map((s) => s?.status),
+            errors: (c?.value?.errors || c?.value?.statuses?.flatMap((s) => s?.errors || []) || []).map((e) => e?.code),
+        })),
+    };
+}
+
 // ─── GET /api/whatsapp/webhook — verificación de Meta ────────────────────────
 router.get('/webhook', (req, res) => {
     const mode = req.query['hub.mode'];
@@ -30,7 +46,7 @@ router.post('/webhook', async (req, res, next) => {
 }, async (req, res) => {
     try {
         const result = await handleWebhook(req.body);
-        if (result.received) console.log('[whatsapp-webhook]', JSON.stringify(result));
+        console.log('[whatsapp-webhook]', JSON.stringify({ ...result, payload: summarizePayload(req.body) }));
     } catch (err) {
         // Siempre 200 tras firma válida: evita reintentos en cadena de Meta
         console.error('[whatsapp-webhook] error:', err?.message || err);
