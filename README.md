@@ -216,6 +216,18 @@ Envío de mensajes (WhatsApp Cloud API) según el estado del pedido. Variables d
 - `WHATSAPP_MAX_PER_RUN` (50): máximo de mensajes por corrida
 - `NOTIFY_MAX_AGE_HOURS` (48): edad máxima de un evento para notificarlo
 - `WHATSAPP_TEMPLATES_CACHE_TTL_MS` (300000): caché de plantillas
+- `WHATSAPP_NOTIFICATIONS_ENABLED` (true): con `false` no se encolan ni se envían notificaciones. Usar en Preview.
+
+### Respuesta automática (línea informativa)
+
+Webhook `GET|POST /api/whatsapp/webhook`. Cada mensaje entrante recibe la plantilla `linea_informativa` (sin variables). Los reintentos de Meta se descartan por `wamid` (colección `whatsapp_inbound`, TTL 30 días).
+
+- `WHATSAPP_VERIFY_TOKEN`: token de verificación configurado en Meta
+- `WHATSAPP_APP_SECRET`: App Secret de Meta, valida `X-Hub-Signature-256` (obligatorio)
+- `WHATSAPP_AUTOREPLY_ENABLED` (true), `WHATSAPP_AUTOREPLY_TEMPLATE` (`linea_informativa`), `WHATSAPP_AUTOREPLY_LANGUAGE` (`es_CO`)
+- `WHATSAPP_AUTOREPLY_COOLDOWN_MIN` (0): minutos sin repetir la respuesta al mismo cliente
+
+Configuración en Meta: App → WhatsApp → Configuración → Webhook. URL `https://<dominio>/api/whatsapp/webhook`, token = `WHATSAPP_VERIFY_TOKEN`, suscribir el campo `messages`.
 
 Plantillas: `pnpm seed:whatsapp` las siembra sin sobrescribir las existentes. Se editan en MongoDB Atlas, colección `whatsapp_templates`, con los campos `key`, `name`, `language`, `params` y `enabled`. Una plantilla con `enabled: false` no envía mensajes.
 
