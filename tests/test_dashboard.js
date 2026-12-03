@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import jwt from 'jsonwebtoken';
-import { parseRange } from '../services/dashboard.js';
+import { parseRange, toCsv, exportDataset, searchShipments, getShipmentHistory } from '../services/dashboard.js';
 import { verifySessionToken, requireShopifySession } from '../middlewares/shopifySession.js';
 import { renderDashboardPage } from '../views/dashboardPage.js';
 
@@ -85,6 +85,27 @@ function testMiddleware() {
     }
 }
 
+function testCsv() {
+    const csv = toCsv(
+        [
+            { label: 'Guía', value: (r) => r.g },
+            { label: 'Detalle', value: (r) => r.d },
+        ],
+        [
+            { g: 'A1', d: 'Dirección; errada' },
+            { g: 'B"2', d: 'línea\nnueva' },
+            { g: null, d: undefined },
+        ]
+    );
+    assert.equal(csv, '﻿Guía;Detalle\r\nA1;"Dirección; errada"\r\n"B""2";"línea\nnueva"\r\n;\r\n');
+}
+
+async function testHistoryValidation() {
+    await assert.rejects(() => getShipmentHistory('nope'), (e) => e.statusCode === 400);
+    await assert.rejects(() => exportDataset('otro', parseRange({})), (e) => e.statusCode === 400);
+    assert.deepEqual(await searchShipments('ab'), []);
+}
+
 function testPage() {
     const html = renderDashboardPage({ apiKey: 'abc"<x>' });
     assert.match(html, /<meta name="shopify-api-key" content="abc&#34;&#60;x&#62;" \/>/);
@@ -96,6 +117,8 @@ export async function test() {
     testParseRange();
     testSessionToken();
     testMiddleware();
+    testCsv();
+    await testHistoryValidation();
     testPage();
     console.log('✔ dashboard tests OK');
 }
