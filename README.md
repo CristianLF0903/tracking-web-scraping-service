@@ -120,7 +120,7 @@ Cada corrida respeta `CRON_TIME_BUDGET_MS` (25000), que debe ser menor que el ti
 | `GET /api/shopify/callback` | Valida HMAC y state, guarda los tokens y vuelve al admin |
 | `GET /app` | Panel embebido (HTML) |
 | `GET /api/dashboard/metrics` | KPIs. Parámetros: `days` (30) o `from`/`to` (`YYYY-MM-DD`, hora Colombia), `stuckDays` (5), `slaDays` |
-| `GET /api/dashboard/export/:dataset` | CSV completo (hasta 10.000 filas). `dataset`: `shipments`, `novelty` o `stuck` |
+| `GET /api/dashboard/export/:dataset` | CSV (hasta 10.000 filas). `dataset`: `shipments`, `novelty`, `stuck` o `billing`. Acepta `from`/`to`/`days`/`stuckDays` (rango máximo 366 días). Solo `billing` usa `channel` (`all`, `pedidos_online`, `omnicanalidad`) e `invoice` (`all`, `invoiced`, `not_invoiced`); ambos valen `all` por defecto y un valor inválido responde 400 |
 | `GET /api/dashboard/shipments?q=` | Busca por número de guía (prefijo) o de pedido |
 | `GET /api/dashboard/shipments/:id/events` | Historial de la guía y del pedido |
 
@@ -155,6 +155,8 @@ Cada corrida respeta `CRON_TIME_BUDGET_MS` (25000), que debe ser menor que el ti
 
 Todas devuelven el mismo formato. Los estados se normalizan a `Preparando`, `Enviado`, `En camino`, `Novedad` o `Entregado`, y se conserva `estadoOriginal`.
 
+El nombre de la transportadora se normaliza al guardarlo: si coincide con el nombre o la clave de la colección `carriers` (sin tildes ni mayúsculas) se usa el nombre del diccionario; si no, se pasa a Title Case. Para corregir guías ya guardadas usa `pnpm normalize:carriers`: por defecto solo lista los cambios (dry-run) y con `--apply` los escribe.
+
 La colección `carriers` traduce el `trackingCompany` de Shopify a la clave del scraper y al grupo `http` o `browser`. La clave es el dominio sin TLD, en minúsculas. Se siembra con `pnpm seed:carriers`, que no sobrescribe ediciones manuales, y se cachea según `CARRIERS_CACHE_TTL_MS` (300000).
 
 Camoufox no está disponible en Vercel; ahí se usa Playwright Firefox como respaldo.
@@ -165,7 +167,7 @@ Camoufox no está disponible en Vercel; ahí se usa Playwright Firefox como resp
 
 | Colección | Contenido |
 |---|---|
-| `orders` | Pedido: cliente, direcciones, productos, factura, canal (`pedidos_online` u `omnicanalidad`), método de entrega |
+| `orders` | Pedido: cliente, direcciones, productos, factura, canal (`pedidos_online` u `omnicanalidad`), método de entrega, nota (`note`) |
 | `fulfillments` | Envío: guía, transportadora, estado, fechas, contador de novedades |
 | `events` | Historial de cambios (`STATUS_CHANGED`, `INVOICE_UPDATED`, `NOTIFICATION_SENT`…) |
 | `notifications` | Cola de WhatsApp, idempotente por `dedupeKey` |
@@ -200,9 +202,15 @@ El panel muestra:
 - Novedades: abiertas, motivos, tiempo de resolución.
 - Envíos atascados: guías sin movimiento hace más de `stuckDays` días.
 - Tiempos internos: de pago a factura y de factura a despacho.
-- WhatsApp y destinos principales.
+- WhatsApp y destinos principales por ciudad.
 
-Cada tabla se exporta a CSV (separador `;`, UTF-8 con BOM). El buscador y el botón **Historial** muestran los eventos de cada guía.
+Se exportan a CSV (separador `;`, UTF-8 con BOM) las tablas de envíos, novedades y atascados, y los pedidos de facturación desde el botón **Exportar pedidos (CSV)** (rango, canal y estado de factura). Las tablas de Transportadoras, Motivos, WhatsApp y Destinos no tienen exportación. Las celdas que empiezan por `=`, `+`, `@` o `-` (salvo números negativos) se prefijan con `'` para evitar fórmulas en Excel. El buscador y el botón **Historial** muestran los eventos de cada guía.
+
+Columnas de `billing`: Pedido, Cliente, Documento, Total, Tags, Nota (máx. 200 caracteres), Fecha pedido, Canal, Factura. Excluye pedidos cancelados.
+
+Columnas de `novelty`: una fila por línea de producto (Pedido, Cliente, Documento, SKU, Vendor, Dirección envío, Ciudad destino, Guía, Transportadora, Fecha creación, Fecha actualización). El límite de 10.000 se aplica a líneas, así que puede cortar un pedido a la mitad.
+
+La nota del pedido (`Order.note`) se guarda desde Shopify en cada sincronización; los pedidos existentes la reciben solo después de volver a sincronizarlos.
 
 El tiempo de entrega se calcula como `lastCarrierUpdateAt − fulfillmentCreatedAt` en las guías `Entregado`. El SLA por defecto se configura con `DASHBOARD_SLA_DAYS` (5).
 
@@ -271,6 +279,7 @@ En Vercel, después de cambiar una variable hay que hacer redeploy. Preview y Pr
 ```bash
 pnpm seed:carriers
 pnpm seed:whatsapp
+pnpm normalize:carriers            # dry-run; agrega --apply para escribir
 node scripts/migrate-billing.js --file=ruta/pedidos_online.tsv --channel=pedidos_online
 node scripts/migrate-billing.js --file=ruta/omnicanalidad.tsv --channel=omnicanalidad
 node scripts/migrate-shipments.js --file=ruta/shipments.csv
