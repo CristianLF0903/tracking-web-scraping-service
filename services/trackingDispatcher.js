@@ -9,7 +9,7 @@ import { consultarGuiaVeloenvios } from './veloenvios.js';
 import { consultarGuiaTransprensa } from './transprensa.js';
 import { consultarGuiaHaceb } from './haceb.js';
 import { consultarGuiaMabe } from './mabe.js';
-import { getCarrierDictionary, resolveCarrierFromUrl } from '../lib/carriers.js';
+import { getCarrierDictionary, resolveCarrierFromUrl, carrierKey as normalizeKey } from '../lib/carriers.js';
 
 export const TRANSPORTADORAS_VALIDAS = [
     'servientrega', 'aldia', 'solexapp', 'coordinadora', 'envia',
@@ -56,14 +56,6 @@ const CARRIER_KEYWORDS = [
     ['mabe', 'mabe'],
     ['transprensa', 'transprensa'],
 ];
-
-function normalizeKey(value) {
-    return String(value || '')
-        .toLowerCase()
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .replace(/[^a-z0-9]/g, '');
-}
 
 function matchKeyword(normalized) {
     if (!normalized) return null;

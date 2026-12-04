@@ -11,7 +11,7 @@ dotenv.config({ path: '.env.local' });
 
 import mongoose from 'mongoose';
 import { connectDB } from '../lib/mongodb.js';
-import { normalizeName, normalizePhone, toTitleCase } from '../lib/carriers.js';
+import { normalizeName, normalizePhone, toTitleCase, normalizeCarrierName } from '../lib/carriers.js';
 import { recordEvent } from '../lib/events.js';
 import Order from '../models/Order.js';
 import Fulfillment, { FULFILLMENT_STATUSES } from '../models/Fulfillment.js';
@@ -101,6 +101,7 @@ async function run() {
         const trackingNumber = String(row._tracking_number || '').replace(/^'/, '').trim();
         const fulfillmentCreatedAt = parseFlexibleDate(row._fulfillment_created_at);
         const lastCarrierUpdateAt = parseFlexibleDate(row._update_at);
+        const trackingCompany = await normalizeCarrierName(row._tracking_company);
 
         for (const sfId of fulIds) {
             const existingFul = sfId
@@ -113,7 +114,7 @@ async function run() {
                 orderId,
                 shopifyFulfillmentId: sfId,
                 status,
-                trackingCompany: row._tracking_company || '',
+                trackingCompany,
                 trackingNumber,
                 trackingUrl: row._tracking_url || '',
                 products,
@@ -130,7 +131,7 @@ async function run() {
                 previousValue: null,
                 newValue: status,
                 source: 'migration',
-                metadata: { trackingNumber, trackingCompany: row._tracking_company || '' },
+                metadata: { trackingNumber, trackingCompany },
                 occurredAt: fulfillmentCreatedAt || new Date(),
             });
         }

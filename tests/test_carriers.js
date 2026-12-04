@@ -6,6 +6,9 @@ import {
     resolveCarrierFromUrl,
     getCarrierDictionary,
     DEFAULT_CARRIERS,
+    carrierKey,
+    canonicalCarrierName,
+    normalizeCarrierName,
 } from '../lib/carriers.js';
 import { resolveScraperKey } from '../services/trackingDispatcher.js';
 
@@ -32,6 +35,18 @@ export async function testCarriers() {
     assert.equal(await resolveScraperKey(undefined, 'https://www.interrapidisimo.com/x'), null);
     assert.equal(await resolveScraperKey(undefined, 'https://www.coordinadora.com/x'), 'coordinadora');
     assert.equal(await resolveScraperKey('Mabe', undefined), 'mabe');
+    // carrierKey / canonicalCarrierName / normalizeCarrierName
+    assert.equal(carrierKey('Inter Rapidísimo'), 'interrapidisimo');
+    assert.equal(canonicalCarrierName('INTER RAPIDISIMO', DEFAULT_CARRIERS), 'Inter Rapidísimo');
+    assert.equal(canonicalCarrierName('inter rapidísimo ', DEFAULT_CARRIERS), 'Inter Rapidísimo');
+    assert.equal(canonicalCarrierName('propio', DEFAULT_CARRIERS), 'Propio');
+    assert.equal(canonicalCarrierName('PROPIO', DEFAULT_CARRIERS), 'Propio');
+    assert.equal(canonicalCarrierName('rápido express', DEFAULT_CARRIERS), 'Rápido Express');
+    assert.equal(canonicalCarrierName('', DEFAULT_CARRIERS), '');
+    assert.equal(canonicalCarrierName(null, DEFAULT_CARRIERS), '');
+    assert.equal(canonicalCarrierName(undefined, DEFAULT_CARRIERS), '');
+    assert.equal(canonicalCarrierName('MI TRANSPORTE', [{ key: 'mitransporte', name: 'Mi Transporte S.A.' }]), 'Mi Transporte S.A.');
+    assert.equal(await normalizeCarrierName('COORDINADORA'), 'Coordinadora');
     console.log('✔ Diccionario de transportadoras OK');
 }
 
