@@ -15,43 +15,60 @@ export function renderDashboardPage({ apiKey }) {
 <script src="https://cdn.shopify.com/shopifycloud/polaris.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.js"></script>
 <style>
+  :root { --p-bg:#F5F5F5; --p-surface:#fff; --p-border:#e4e1de; --p-text:#4D4C4C; --p-muted:#6f6d6d; --p-accent:#F18519; --p-accent-strong:#B35C08; --p-accent-bg:#FEF1E5; --p-secondary:#BD1D54; --p-info:#4D4C4C; --p-info-2:#E99114; --p-success:#29845a; --p-warning:#9A5B00; --p-warning-bg:#FDF1DC; --p-critical:#BD1D54; --p-critical-bg:#FBE8EF; --p-neutral:#8a8a8a; }
+  .search-sec { display: block; background: var(--p-accent-bg); border-left: 4px solid var(--p-accent); border-radius: 12px; color: var(--p-accent-strong); }
+  .search-sec .scroll { color: var(--p-text); }
   body { margin: 0; }
   .kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; }
-  .kpi { background: var(--p-color-bg-surface, #fff); border: 1px solid #e3e3e3; border-radius: 12px; padding: 12px 14px; }
-  .kpi .label { font-size: 12px; color: #616161; }
-  .kpi .value { font-size: 22px; font-weight: 650; margin-top: 4px; }
-  .kpi .hint { font-size: 11px; color: #8a8a8a; margin-top: 2px; }
-  .kpi.warn .value { color: #b98900; }
-  .kpi.crit .value { color: #c70a24; }
+  .kpi { background: var(--p-surface); border: 1px solid var(--p-border); border-radius: 12px; padding: 12px 14px; }
+  .kpi .label { font-size: 12px; color: var(--p-muted); }
+  .kpi .value { font-size: 22px; font-weight: 650; margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .kpi .hint { font-size: 11px; color: var(--p-neutral); margin-top: 2px; }
+  .kpi.warn .value { color: var(--p-warning); }
+  .kpi.crit .value { color: var(--p-critical); }
   .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
   .chart { position: relative; height: 260px; }
   table.t { width: 100%; border-collapse: collapse; font-size: 13px; }
-  table.t th, table.t td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #ebebeb; white-space: nowrap; }
-  table.t th { font-weight: 600; color: #4a4a4a; background: #f7f7f7; position: sticky; top: 0; }
+  table.t th, table.t td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--p-border); white-space: nowrap; }
+  table.t th { font-weight: 600; color: var(--p-text); background: var(--p-bg); position: sticky; top: 0; }
   table.t td.num, table.t th.num { text-align: right; }
   .scroll { max-height: 380px; overflow: auto; }
   .filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
-  .filters label { display: flex; flex-direction: column; font-size: 12px; color: #616161; gap: 4px; }
-  .filters input, .filters select { font: inherit; padding: 6px 8px; border: 1px solid #c9c9c9; border-radius: 8px; }
-  .muted { color: #8a8a8a; font-size: 12px; }
-  .err { color: #c70a24; }
-  a { color: #005bd3; }
+  .filters label { display: flex; flex-direction: column; font-size: 12px; color: var(--p-muted); gap: 4px; }
+  .filters input, .filters select { font: inherit; padding: 6px 8px; border: 1px solid var(--p-border); border-radius: 8px; }
+  .muted { color: var(--p-neutral); font-size: 12px; }
+  .err { color: var(--p-critical); }
+  a { color: var(--p-accent-strong); }
   .bar { display: flex; justify-content: flex-end; gap: 8px; margin: 8px 0 4px; }
-  button.lnk { background: none; border: 1px solid #c9c9c9; border-radius: 8px; padding: 3px 10px; font: inherit; font-size: 12px; cursor: pointer; color: #303030; }
-  button.lnk:hover { background: #f1f1f1; }
+  button.lnk { background: none; border: 1px solid var(--p-border); border-radius: 8px; padding: 3px 10px; font: inherit; font-size: 12px; cursor: pointer; color: var(--p-accent-strong); }
+  button.lnk:hover { background: var(--p-bg); }
   body, dialog#hist { font-family: -apple-system, BlinkMacSystemFont, "San Francisco", "Segoe UI", Roboto, "Helvetica Neue", sans-serif; }
   dialog#hist { width: min(900px, 95vw); border: none; border-radius: 12px; padding: 0; box-shadow: 0 10px 40px rgba(0,0,0,.25); }
   dialog#hist::backdrop { background: rgba(0,0,0,.35); }
-  .dlg-head { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px; border-bottom: 1px solid #ebebeb; }
+  .dlg-head { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px; border-bottom: 1px solid var(--p-border); }
   .dlg-body { padding: 12px 16px 16px; max-height: 70vh; overflow: auto; }
   .meta { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 6px 16px; font-size: 13px; margin-bottom: 12px; }
-  .meta b { color: #616161; font-weight: 500; }
+  .meta b { color: var(--p-muted); font-weight: 500; }
   .search { display: flex; gap: 8px; align-items: center; }
-  .search input { font: inherit; padding: 6px 8px; border: 1px solid #c9c9c9; border-radius: 8px; width: 260px; }
+  .search-lg { font: inherit; font-size: 16px; padding: 12px 14px; border: 2px solid var(--p-accent); border-radius: 10px; flex: 1; }
+  .foot { text-align: center; color: var(--p-muted); font-size: 12px; padding: 16px 0; }
+  dialog#billingDlg { width: min(420px, 95vw); border: none; border-radius: 12px; padding: 0; box-shadow: 0 10px 40px rgba(0,0,0,.25); font-family: inherit; }
+  dialog#billingDlg::backdrop { background: rgba(0,0,0,.35); }
+  .form { display: flex; flex-direction: column; gap: 10px; }
+  .form label { display: flex; flex-direction: column; font-size: 12px; color: var(--p-muted); gap: 4px; }
+  .form input, .form select { font: inherit; padding: 6px 8px; border: 1px solid var(--p-border); border-radius: 8px; }
 </style>
 </head>
 <body>
 <s-page heading="Panel de envíos y pedidos">
+  <s-section class="search-sec" heading="Buscar guía o pedido">
+    <div class="search">
+      <input id="q" class="search-lg" placeholder="Número de guía o de pedido (mín. 3 caracteres)" />
+      <s-button id="searchBtn" variant="primary">Buscar</s-button>
+    </div>
+    <div class="scroll" id="tblSearch" style="margin-top:8px"></div>
+  </s-section>
+
   <s-section>
     <div class="filters">
       <label>Periodo
@@ -76,20 +93,13 @@ export function renderDashboardPage({ apiKey }) {
 
   <s-section heading="Resumen"><div class="kpis" id="kpis"></div></s-section>
 
-  <s-section heading="Buscar guía o pedido">
-    <div class="search">
-      <input id="q" placeholder="Número de guía o de pedido (mín. 3 caracteres)" />
-      <s-button id="searchBtn">Buscar</s-button>
-    </div>
-    <div class="scroll" id="tblSearch" style="margin-top:8px"></div>
-  </s-section>
-
   <s-section heading="Facturación">
     <div class="two">
       <div class="chart"><canvas id="chInvoice"></canvas></div>
       <div class="chart"><canvas id="chDaily"></canvas></div>
     </div>
     <div id="tblChannel"></div>
+    <div class="bar"><button class="lnk" id="billingOpen">Exportar pedidos (CSV)</button></div>
   </s-section>
 
   <s-section heading="Guías por estado">
@@ -138,11 +148,36 @@ export function renderDashboardPage({ apiKey }) {
 
   <s-section heading="Destinos">
     <div class="two">
-      <div class="chart"><canvas id="chProvinces"></canvas></div>
+      <div class="chart"><canvas id="chCities"></canvas></div>
       <div id="tblCities"></div>
     </div>
   </s-section>
 </s-page>
+<footer class="foot" id="foot"></footer>
+
+<dialog id="billingDlg">
+  <div class="dlg-head"><strong>Exportar pedidos</strong><button class="lnk" id="billingClose">Cerrar</button></div>
+  <div class="dlg-body form">
+    <label>Desde <input type="date" id="bFrom" /></label>
+    <label>Hasta <input type="date" id="bTo" /></label>
+    <label>Canal
+      <select id="bChannel">
+        <option value="all">Todos</option>
+        <option value="pedidos_online">Pedidos online</option>
+        <option value="omnicanalidad">Omnicanalidad</option>
+      </select>
+    </label>
+    <label>Facturación
+      <select id="bInvoice">
+        <option value="all">Todos</option>
+        <option value="invoiced">Facturados</option>
+        <option value="not_invoiced">Sin facturar</option>
+      </select>
+    </label>
+    <p class="err" id="bError"></p>
+    <div class="bar"><button class="lnk" id="billingCancel">Cancelar</button><button class="lnk" id="billingGo">Exportar</button></div>
+  </div>
+</dialog>
 
 <dialog id="hist">
   <div class="dlg-head"><strong id="histTitle">Historial de la guía</strong><button class="lnk" id="histClose">Cerrar</button></div>
@@ -154,6 +189,8 @@ export function renderDashboardPage({ apiKey }) {
   const $ = (id) => document.getElementById(id);
   const nf = new Intl.NumberFormat('es-CO');
   const cf = new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 });
+  const nf1 = new Intl.NumberFormat('es-CO', { maximumFractionDigits: 1 });
+  const compactMoney = (v) => (Math.abs(v) >= 1e9 ? '$' + nf1.format(v / 1e9) + 'B' : Math.abs(v) >= 1e6 ? '$' + nf1.format(v / 1e6) + 'M' : cf.format(v));
   const df = new Intl.DateTimeFormat('es-CO', { dateStyle: 'medium', timeZone: 'America/Bogota' });
   const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
   const num = (v) => (v === null || v === undefined ? '—' : nf.format(v));
@@ -162,7 +199,8 @@ export function renderDashboardPage({ apiKey }) {
   const hours = (v) => (v === null || v === undefined ? '—' : v >= 48 ? nf.format(+(v / 24).toFixed(1)) + ' d' : nf.format(v) + ' h');
   const date = (v) => (v ? df.format(new Date(v)) : '—');
   const STATUS = ['Preparando', 'Enviado', 'En camino', 'Novedad', 'Entregado'];
-  const STATUS_COLORS = { Preparando: '#8a8a8a', Enviado: '#4b8fe2', 'En camino': '#2c6ecb', Novedad: '#e0a100', Entregado: '#29845a' };
+  const cssVar = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  const STATUS_COLORS = { Preparando: cssVar('--p-neutral'), Enviado: cssVar('--p-text'), 'En camino': cssVar('--p-accent'), Novedad: cssVar('--p-secondary'), Entregado: cssVar('--p-success') };
   const TRIGGERS = { paid: 'Pagado', invoice: 'Facturado', shipped: 'Enviado', in_transit: 'En camino', novelty: 'Novedad', novelty_resolved: 'Novedad resuelta', delivered: 'Entregado' };
   const charts = {};
 
@@ -172,8 +210,8 @@ export function renderDashboardPage({ apiKey }) {
     charts[id] = new Chart($(id), config);
   }
 
-  function kpi(label, value, hint, tone) {
-    return '<div class="kpi ' + (tone || '') + '"><div class="label">' + esc(label) + '</div><div class="value">' + esc(value) + '</div>' + (hint ? '<div class="hint">' + esc(hint) + '</div>' : '') + '</div>';
+  function kpi(label, value, hint, tone, title) {
+    return '<div class="kpi ' + (tone || '') + '"><div class="label">' + esc(label) + '</div><div class="value"' + (title ? ' title="' + esc(title) + '"' : '') + '>' + esc(value) + '</div>' + (hint ? '<div class="hint">' + esc(hint) + '</div>' : '') + '</div>';
   }
 
   const csvTables = {};
@@ -182,6 +220,7 @@ export function renderDashboardPage({ apiKey }) {
   function table(cols, rows, opts) {
     opts = opts || {};
     if (!rows.length) return '<p class="muted">Sin datos.</p>';
+    if (opts.noExport) return tableHtml(cols, rows);
     const key = 't' + (++tableSeq);
     csvTables[key] = { cols: cols, rows: rows, name: opts.name || 'tabla' };
     const bar = '<div class="bar">' +
@@ -241,17 +280,19 @@ export function renderDashboardPage({ apiKey }) {
     return fetch(path, { headers: { Authorization: 'Bearer ' + token } });
   }
 
-  async function exportRemote(dataset, btn) {
+  async function exportRemote(dataset, btn, qs) {
     btn.disabled = true;
     const label = btn.textContent;
     btn.textContent = 'Generando…';
     try {
-      const r = await authFetch('/api/dashboard/export/' + encodeURIComponent(dataset) + '?' + params());
+      const r = await authFetch('/api/dashboard/export/' + encodeURIComponent(dataset) + '?' + (qs || params()));
       if (!r.ok) throw new Error((await r.json().catch(() => ({}))).message || 'HTTP ' + r.status);
       download(await r.blob(), dataset + '-' + new Date().toISOString().slice(0, 10) + '.csv');
       if (r.headers.get('X-Truncated') === 'true') shopify.toast.show('Exportación limitada a 10.000 filas');
+      return true;
     } catch (e) {
       shopify.toast.show('No se pudo exportar: ' + e.message, { isError: true });
+      return false;
     } finally {
       btn.disabled = false;
       btn.textContent = label;
@@ -346,13 +387,16 @@ export function renderDashboardPage({ apiKey }) {
     }
   }
 
+  let lastRange = null;
+
   function render(d) {
     const s = d.summary;
+    lastRange = d.range;
     $('rangeInfo').textContent = 'Periodo: ' + date(d.range.from) + ' – ' + date(d.range.to) + ' (hora Colombia). Pedidos por fecha de creación; envíos por fecha de creación de la guía.';
 
     $('kpis').innerHTML = [
       kpi('Pedidos', num(s.orders), num(s.pickup) + ' recogida en tienda'),
-      kpi('Ventas', s.sales === null ? '—' : cf.format(s.sales), 'Ticket ' + (s.avgTicket === null ? '—' : cf.format(s.avgTicket))),
+      kpi('Ventas', s.sales === null ? '—' : compactMoney(s.sales), 'Ticket ' + (s.avgTicket === null ? '—' : cf.format(s.avgTicket)), '', s.sales === null ? '' : cf.format(s.sales)),
       kpi('Facturados', pctf(s.invoicedRate), num(s.invoiced) + ' sí · ' + num(s.notInvoiced) + ' no', s.invoicedRate !== null && s.invoicedRate < 80 ? 'warn' : ''),
       kpi('Envíos', num(s.shipments), num(s.delivered) + ' entregados'),
       kpi('Entregados', pctf(s.deliveredRate)),
@@ -363,18 +407,18 @@ export function renderDashboardPage({ apiKey }) {
     ].join('');
 
     // Facturación
-    chart('chInvoice', { type: 'doughnut', data: { labels: ['Facturados', 'Sin facturar'], datasets: [{ data: [s.invoiced, s.notInvoiced], backgroundColor: ['#29845a', '#e0a100'] }] } });
+    chart('chInvoice', { type: 'doughnut', data: { labels: ['Facturados', 'Sin facturar'], datasets: [{ data: [s.invoiced, s.notInvoiced], backgroundColor: [cssVar('--p-success'), cssVar('--p-secondary')] }] } });
     const daily = d.invoices.daily;
     chart('chDaily', { type: 'line', data: { labels: daily.map((x) => x.day), datasets: [
-      { label: 'Pedidos', data: daily.map((x) => x.orders), borderColor: '#2c6ecb', tension: 0.3 },
-      { label: 'Facturados', data: daily.map((x) => x.invoiced), borderColor: '#29845a', tension: 0.3 },
+      { label: 'Pedidos', data: daily.map((x) => x.orders), borderColor: cssVar('--p-accent'), tension: 0.3 },
+      { label: 'Facturados', data: daily.map((x) => x.invoiced), borderColor: cssVar('--p-success'), tension: 0.3 },
     ] }, options: { scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } } });
     $('tblChannel').innerHTML = table([
       { label: 'Canal', value: (r) => r.channel === 'omnicanalidad' ? 'Omnicanalidad' : 'Pedidos online' },
       { label: 'Pedidos', num: true, value: (r) => num(r.orders) },
       { label: 'Facturados', num: true, value: (r) => num(r.invoiced) },
       { label: 'Sin facturar', num: true, value: (r) => num(r.notInvoiced) },
-    ], d.invoices.byChannel, { name: 'facturacion-canal' });
+    ], d.invoices.byChannel, { name: 'facturacion-canal', noExport: true });
 
     // Estados
     const statusChart = (id, map) => chart(id, { type: 'bar', data: { labels: STATUS, datasets: [{ label: 'Guías', data: STATUS.map((k) => map[k] || 0), backgroundColor: STATUS.map((k) => STATUS_COLORS[k]) }] }, options: { plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } } });
@@ -384,11 +428,11 @@ export function renderDashboardPage({ apiKey }) {
     // Transportadoras
     const c = d.carriers;
     chart('chCarrierShip', { type: 'bar', data: { labels: c.map((x) => x.carrier), datasets: [
-      { label: 'Entregados', data: c.map((x) => x.delivered), backgroundColor: '#29845a' },
-      { label: 'En curso', data: c.map((x) => x.inProgress), backgroundColor: '#2c6ecb' },
-      { label: 'Novedad', data: c.map((x) => x.noveltyNow), backgroundColor: '#e0a100' },
+      { label: 'Entregados', data: c.map((x) => x.delivered), backgroundColor: cssVar('--p-success') },
+      { label: 'En curso', data: c.map((x) => x.inProgress), backgroundColor: cssVar('--p-accent') },
+      { label: 'Novedad', data: c.map((x) => x.noveltyNow), backgroundColor: cssVar('--p-secondary') },
     ] }, options: { indexAxis: 'y', scales: { x: { stacked: true, ticks: { precision: 0 } }, y: { stacked: true } } } });
-    chart('chCarrierDays', { type: 'bar', data: { labels: c.map((x) => x.carrier), datasets: [{ label: 'Días promedio de entrega', data: c.map((x) => x.avgDeliveryDays), backgroundColor: '#4b8fe2' }] }, options: { indexAxis: 'y' } });
+    chart('chCarrierDays', { type: 'bar', data: { labels: c.map((x) => x.carrier), datasets: [{ label: 'Días promedio de entrega', data: c.map((x) => x.avgDeliveryDays), backgroundColor: cssVar('--p-info-2') }] }, options: { indexAxis: 'y' } });
     $('tblCarriers').innerHTML = table([
       { label: 'Transportadora', value: (r) => r.carrier },
       { label: 'Envíos', num: true, value: (r) => num(r.shipments) },
@@ -400,7 +444,7 @@ export function renderDashboardPage({ apiKey }) {
       { label: 'Mín', num: true, value: (r) => days(r.minDeliveryDays) },
       { label: 'Máx', num: true, value: (r) => days(r.maxDeliveryDays) },
       { label: '% en SLA', num: true, value: (r) => pctf(r.slaRate) },
-    ], c, { name: 'transportadoras' });
+    ], c, { name: 'transportadoras', noExport: true });
 
     // Novedades
     const n = d.novelty;
@@ -412,13 +456,13 @@ export function renderDashboardPage({ apiKey }) {
     $('tblReasons').innerHTML = table([
       { label: 'Motivo (transportadora)', value: (r) => r.reason },
       { label: 'Veces', num: true, value: (r) => num(r.count) },
-    ], n.reasons, { name: 'motivos-novedad' });
-    chart('chNoveltyRate', { type: 'bar', data: { labels: c.map((x) => x.carrier), datasets: [{ label: '% envíos con novedad', data: c.map((x) => x.noveltyRate), backgroundColor: '#e0a100' }] }, options: { indexAxis: 'y', plugins: { legend: { display: false } } } });
+    ], n.reasons, { name: 'motivos-novedad', noExport: true });
+    chart('chNoveltyRate', { type: 'bar', data: { labels: c.map((x) => x.carrier), datasets: [{ label: '% envíos con novedad', data: c.map((x) => x.noveltyRate), backgroundColor: cssVar('--p-secondary') }] }, options: { indexAxis: 'y', plugins: { legend: { display: false } } } });
     $('tblNovelty').innerHTML = table(shipCols, n.list, { name: 'novedades', full: 'novelty' });
 
     // Atascados
     $('stuckInfo').textContent = num(d.stuck.total) + ' guías en Enviado, En camino o Novedad sin movimiento hace más de ' + d.stuck.days + ' días (50 más antiguas).';
-    chart('chStuck', { type: 'bar', data: { labels: d.stuck.byCarrier.map((x) => x.carrier), datasets: [{ label: 'Atascados', data: d.stuck.byCarrier.map((x) => x.count), backgroundColor: '#c70a24' }] }, options: { indexAxis: 'y', plugins: { legend: { display: false } } } });
+    chart('chStuck', { type: 'bar', data: { labels: d.stuck.byCarrier.map((x) => x.carrier), datasets: [{ label: 'Atascados', data: d.stuck.byCarrier.map((x) => x.count), backgroundColor: cssVar('--p-critical') }] }, options: { indexAxis: 'y', plugins: { legend: { display: false } } } });
     $('tblStuck').innerHTML = table(shipCols, d.stuck.list, { name: 'atascados', full: 'stuck' });
 
     // Tiempos internos
@@ -445,16 +489,16 @@ export function renderDashboardPage({ apiKey }) {
       { label: 'Fallidas', num: true, value: (r) => num(r.failed || 0) },
       { label: 'Omitidas', num: true, value: (r) => num(r.skipped || 0) },
       { label: 'Expiradas', num: true, value: (r) => num(r.expired || 0) },
-    ], w.byTrigger, { name: 'whatsapp' });
+    ], w.byTrigger, { name: 'whatsapp', noExport: true });
 
     // Destinos
-    const pv = d.destinations.provinces;
-    chart('chProvinces', { type: 'bar', data: { labels: pv.map((x) => x.province), datasets: [{ label: 'Pedidos con envío', data: pv.map((x) => x.orders), backgroundColor: '#2c6ecb' }] }, options: { indexAxis: 'y', plugins: { legend: { display: false } } } });
+    const ct = d.destinations.cities;
+    chart('chCities', { type: 'bar', data: { labels: ct.map((x) => x.city + (x.province ? ' (' + x.province + ')' : '')), datasets: [{ label: 'Pedidos con envío por ciudad', data: ct.map((x) => x.orders), backgroundColor: cssVar('--p-accent') }] }, options: { indexAxis: 'y', plugins: { legend: { display: false } } } });
     $('tblCities').innerHTML = table([
       { label: 'Ciudad', value: (r) => r.city },
       { label: 'Departamento', value: (r) => r.province },
       { label: 'Pedidos', num: true, value: (r) => num(r.orders) },
-    ], d.destinations.cities, { name: 'ciudades' });
+    ], ct, { name: 'ciudades', noExport: true });
   }
 
   $('preset').addEventListener('change', () => {
@@ -465,6 +509,27 @@ export function renderDashboardPage({ apiKey }) {
   $('apply').addEventListener('click', load);
   $('searchBtn').addEventListener('click', search);
   $('q').addEventListener('keydown', (e) => { if (e.key === 'Enter') search(); });
+  $('foot').textContent = '© ' + new Date().getFullYear() + ' Cristian Londoño';
+  const ymd = (v) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota' }).format(new Date(v));
+  $('billingOpen').addEventListener('click', () => {
+    const rg = lastRange;
+    if (rg) { $('bFrom').value = ymd(rg.from); $('bTo').value = ymd(rg.to); }
+    $('bError').textContent = '';
+    $('billingDlg').showModal();
+  });
+  $('billingClose').addEventListener('click', () => $('billingDlg').close());
+  $('billingCancel').addEventListener('click', () => $('billingDlg').close());
+  $('billingGo').addEventListener('click', async () => {
+    const from = $('bFrom').value;
+    const to = $('bTo').value;
+    if (!from || !to) { $('bError').textContent = 'Selecciona las fechas.'; return; }
+    if (from > to) { $('bError').textContent = 'La fecha inicial debe ser anterior o igual a la final.'; return; }
+    if ((new Date(to) - new Date(from)) / 86400000 > 366) { $('bError').textContent = 'El rango máximo es 366 días.'; return; }
+    $('bError').textContent = '';
+    const qs = new URLSearchParams({ from: from, to: to, channel: $('bChannel').value, invoice: $('bInvoice').value }).toString();
+    const ok = await exportRemote('billing', $('billingGo'), qs);
+    if (ok) $('billingDlg').close();
+  });
   $('histClose').addEventListener('click', () => $('hist').close());
   document.addEventListener('click', (e) => {
     const t = e.target.closest('[data-csv],[data-export],[data-hist]');

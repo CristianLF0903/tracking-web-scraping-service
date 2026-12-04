@@ -60,6 +60,7 @@ const orderSchema = new mongoose.Schema(
         },
         products: { type: [orderProductSchema], default: [] },
         tags: { type: [String], default: [] },
+        note: { type: String, default: '' }, // Shopify order.note
     },
     {
         timestamps: true,

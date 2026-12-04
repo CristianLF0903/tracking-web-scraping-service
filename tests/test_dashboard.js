@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import jwt from 'jsonwebtoken';
-import { parseRange, toCsv, exportDataset, searchShipments, getShipmentHistory } from '../services/dashboard.js';
+import { parseRange, toCsv, exportDataset, parseExportFilters, searchShipments, getShipmentHistory } from '../services/dashboard.js';
 import { verifySessionToken, requireShopifySession } from '../middlewares/shopifySession.js';
 import { renderDashboardPage } from '../views/dashboardPage.js';
 
@@ -111,6 +111,158 @@ function testPage() {
     assert.match(html, /<meta name="shopify-api-key" content="abc&#34;&#60;x&#62;" \/>/);
     assert.match(html, /cdn\.shopify\.com\/shopifycloud\/app-bridge\.js/);
     assert.match(html, /\/api\/dashboard\/metrics/);
+    assert.match(html, /id="billingDlg"/);
+    assert.ok(html.indexOf('id="q"') !== -1 && html.indexOf('id="q"') < html.indexOf('id="preset"'), 'search before filters');
+    assert.match(html, /getFullYear\(\)/);
+    assert.match(html, /--p-accent/);
+    assert.doesNotMatch(html, /chProvinces/);
+}
+
+function testExportFilters() {
+    assert.deepEqual(parseExportFilters(), { channel: 'all', invoice: 'all' });
+    assert.deepEqual(parseExportFilters({}), { channel: 'all', invoice: 'all' });
+    assert.deepEqual(parseExportFilters({ channel: 'omnicanalidad', invoice: 'not_invoiced' }), {
+        channel: 'omnicanalidad',
+        invoice: 'not_invoiced',
+    });
+    assert.deepEqual(parseExportFilters({ channel: 'pedidos_online', invoice: 'invoiced' }), {
+        channel: 'pedidos_online',
+        invoice: 'invoiced',
+    });
+    assert.throws(() => parseExportFilters({ channel: 'x' }), (e) => e.statusCode === 400 && /Filtro inválido: channel/.test(e.message));
+    assert.throws(() => parseExportFilters({ invoice: 'x' }), (e) => e.statusCode === 400 && /Filtro inválido: invoice/.test(e.message));
+}
+
+function fakeOrder(rows, capture) {
+    return {
+        find(match, proj) {
+            capture.match = match;
+            capture.proj = proj;
+            const chain = {
+                sort: (s) => ((capture.sort = s), chain),
+                limit: (n) => ((capture.limit = n), chain),
+                lean: async () => rows,
+            };
+            return chain;
+        },
+    };
+}
+
+async function testBilling() {
+    const range = parseRange({ from: '2026-11-01', to: '2026-11-30' });
+    const rows = [
+        {
+            orderNumber: '#1001',
+            customer: { name: 'Ana', document: '123' },
+            total: 1500.5,
+            tags: ['a', 'b'],
+            note: 'x'.repeat(600),
+            shopifyCreatedAt: new Date('2026-11-05T10:00:00Z'),
+            channel: 'omnicanalidad',
+            invoiceNumber: 'F-1',
+        },
+        { orderNumber: '#1002', customer: { name: 'Beto' }, total: 10, channel: 'pedidos_online', invoiceNumber: 'Sin facturar' },
+    ];
+    const cap = {};
+    const r = await exportDataset('billing', range, { Order: fakeOrder(rows, cap) }, { channel: 'omnicanalidad', invoice: 'not_invoiced' });
+    assert.equal(cap.match.channel, 'omnicanalidad');
+    assert.equal(cap.match.invoiceNumber, 'Sin facturar');
+    assert.equal(cap.match.cancelledAt, null);
+    assert.equal(cap.match.shopifyCreatedAt.$gte, range.from);
+    assert.equal(cap.match.shopifyCreatedAt.$lte, range.to);
+    assert.deepEqual(cap.sort, { shopifyCreatedAt: -1 });
+    assert.equal(cap.limit, 10000);
+    const lines = r.csv.replace('﻿', '').split('\r\n');
+    assert.equal(lines[0], 'Pedido;Cliente;Documento;Total;Tags;Nota;Fecha pedido;Canal;Factura');
+    assert.equal(r.count, 2);
+    assert.equal(r.truncated, false);
+    const cells = lines[1].split(';');
+    assert.equal(cells[0], '#1001');
+    assert.equal(cells[3], '1500,5');
+    assert.equal(cells[4], 'a, b');
+    assert.equal(cells[5], 'x'.repeat(200)); // truncado (plan decía 500, código actual 200)
+    assert.equal(cells[7], 'Omnicanalidad');
+    assert.equal(cells[8], 'F-1');
+    assert.match(lines[2], /;Pedidos online;Sin facturar$/);
+
+    const capInv = {};
+    await exportDataset('billing', range, { Order: fakeOrder([], capInv) }, { channel: 'all', invoice: 'invoiced' });
+    assert.deepEqual(capInv.match.invoiceNumber, { $ne: 'Sin facturar' });
+    assert.equal('channel' in capInv.match, false);
+
+    const capAll = {};
+    await exportDataset('billing', range, { Order: fakeOrder([], capAll) });
+    assert.deepEqual(Object.keys(capAll.match).sort(), ['cancelledAt', 'shopifyCreatedAt']);
+}
+
+async function testNovelty() {
+    const range = parseRange({});
+    const base = {
+        orderNumber: '#2001',
+        customer: 'Carla',
+        document: '999',
+        address1: 'Calle 1',
+        address2: 'Apto 2',
+        city: 'Cali',
+        trackingNumber: 'G1',
+        carrier: 'Coordinadora',
+        fulfillmentCreatedAt: new Date('2026-11-01T00:00:00Z'),
+        lastCarrierUpdateAt: null,
+        updatedAt: new Date('2026-11-09T00:00:00Z'),
+    };
+    const rows = [
+        { ...base, line: { sku: 'SKU1', vendor: 'V1' } },
+        { ...base, line: { sku: 'SKU2', vendor: 'V2' } },
+        { ...base, orderNumber: '#2002', address2: '', line: undefined },
+    ];
+    let pipeline;
+    const Fulfillment = {
+        aggregate: async (p) => {
+            pipeline = p;
+            return rows;
+        },
+    };
+    const r = await exportDataset('novelty', range, { Fulfillment });
+    const lines = r.csv.replace('﻿', '').split('\r\n');
+    assert.equal(
+        lines[0],
+        'Pedido;Cliente;Documento;SKU;Vendor;Dirección envío;Ciudad destino;Guía;Transportadora;Fecha creación;Fecha actualización'
+    );
+    assert.equal(lines[0].split(';').length, 11);
+    assert.equal(r.count, 3);
+    const c1 = lines[1].split(';');
+    assert.equal(c1[3], 'SKU1');
+    assert.equal(c1[4], 'V1');
+    assert.equal(c1[5], 'Calle 1 Apto 2');
+    assert.equal(c1[10], '2026-11-09T00:00:00.000Z'); // fallback updatedAt
+    assert.equal(lines[2].split(';')[3], 'SKU2');
+    const c3 = lines[3].split(';');
+    assert.equal(c3[0], '#2002');
+    assert.equal(c3[3], '');
+    assert.equal(c3[4], '');
+    assert.equal(c3[5], 'Calle 1');
+
+    assert.deepEqual(pipeline[0], { $match: { status: 'Novedad' } });
+    const ui = pipeline.findIndex((s) => s.$unwind?.path === '$line');
+    assert.ok(ui > 0);
+    assert.equal(pipeline[ui].$unwind.preserveNullAndEmptyArrays, true);
+    assert.ok(pipeline[ui + 1]?.$limit, '$limit after $unwind');
+}
+
+function testCsvInjection() {
+    const col = [{ label: 'v', value: (r) => r }];
+    const body = (v) => toCsv(col, [v]).split('\r\n')[1];
+    assert.equal(body('=1+1'), "'=1+1");
+    assert.equal(body('@x'), "'@x");
+    assert.equal(body('-5'), '-5');
+    assert.equal(body(-5), '-5');
+}
+
+async function testDatasetError() {
+    await assert.rejects(
+        () => exportDataset('otro', parseRange({})),
+        (e) => e.statusCode === 400 && /billing/.test(e.message)
+    );
 }
 
 export async function test() {
@@ -120,6 +272,11 @@ export async function test() {
     testCsv();
     await testHistoryValidation();
     testPage();
+    testExportFilters();
+    await testBilling();
+    await testNovelty();
+    testCsvInjection();
+    await testDatasetError();
     console.log('✔ dashboard tests OK');
 }
 

@@ -5,6 +5,7 @@ import {
     parseRange,
     getDashboardMetrics,
     exportDataset,
+    parseExportFilters,
     searchShipments,
     getShipmentHistory,
 } from '../services/dashboard.js';
@@ -41,11 +42,11 @@ dashboardApiRouter.get('/metrics', requireShopifySession, ensureDBConnection, as
     }
 });
 
-// ─── GET /api/dashboard/export/:dataset — CSV completo (shipments|novelty|stuck)
+// ─── GET /api/dashboard/export/:dataset — CSV completo (shipments|novelty|stuck|billing)
 dashboardApiRouter.get('/export/:dataset', requireShopifySession, ensureDBConnection, async (req, res) => {
     try {
         const range = parseRange(req.query);
-        const { csv, count, truncated } = await exportDataset(req.params.dataset, range);
+        const { csv, count, truncated } = await exportDataset(req.params.dataset, range, {}, parseExportFilters(req.query));
         const day = new Date().toISOString().slice(0, 10);
         res.set('Cache-Control', 'private, no-store');
         res.set('X-Row-Count', String(count));

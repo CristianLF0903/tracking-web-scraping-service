@@ -119,7 +119,6 @@ export async function getDashboardMetrics(range, deps = {}) {
         internalAgg,
         notificationsAgg,
         inboundAgg,
-        provincesAgg,
         citiesAgg,
     ] = await Promise.all([
         Order.aggregate([
@@ -339,12 +338,6 @@ export async function getDashboardMetrics(range, deps = {}) {
         ]),
         Order.aggregate([
             { $match: { ...orderMatch, deliveryMethod: 'shipping' } },
-            { $group: { _id: { $ifNull: ['$shippingAddress.province', ''] }, orders: { $sum: 1 } } },
-            { $sort: { orders: -1 } },
-            { $limit: 10 },
-        ]),
-        Order.aggregate([
-            { $match: { ...orderMatch, deliveryMethod: 'shipping' } },
             {
                 $group: {
                     _id: {
@@ -449,7 +442,6 @@ export async function getDashboardMetrics(range, deps = {}) {
             autoReplies: Object.fromEntries(inboundAgg.map((r) => [r._id, r.count])),
         },
         destinations: {
-            provinces: provincesAgg.map((p) => ({ province: p._id || 'Sin dato', orders: p.orders })),
             cities: citiesAgg.map((c) => ({
                 city: c._id.city || 'Sin dato',
                 province: c._id.province,
@@ -469,7 +461,9 @@ const EXPORT_LIMIT = 10000;
 export function toCsv(columns, rows) {
     const cell = (v) => {
         if (v === null || v === undefined) return '';
-        const s = v instanceof Date ? v.toISOString() : String(v);
+        let s = v instanceof Date ? v.toISOString() : String(v);
+        // Evita inyección de fórmulas en Excel
+        if (typeof v === 'string' && (/^[=+@\t\r]/.test(s) || (s.startsWith('-') && !/^-\d+([.,]\d+)?$/.test(s)))) s = `'${s}`;
         return /[;"\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
     };
     const lines = [columns.map((c) => cell(c.label)).join(';')];
@@ -496,14 +490,81 @@ const SHIPMENT_COLUMNS = [
     { label: 'URL seguimiento', value: (r) => r.trackingUrl },
 ];
 
-export const EXPORT_DATASETS = ['shipments', 'novelty', 'stuck'];
+const NOVELTY_COLUMNS = [
+    { label: 'Pedido', value: (r) => r.orderNumber || r.orderId },
+    { label: 'Cliente', value: (r) => r.customer },
+    { label: 'Documento', value: (r) => r.document },
+    { label: 'SKU', value: (r) => r.line?.sku },
+    { label: 'Vendor', value: (r) => r.line?.vendor },
+    { label: 'Dirección envío', value: (r) => [r.address1, r.address2].filter(Boolean).join(' ') },
+    { label: 'Ciudad destino', value: (r) => r.city },
+    { label: 'Guía', value: (r) => r.trackingNumber },
+    { label: 'Transportadora', value: (r) => r.carrier },
+    { label: 'Fecha creación', value: (r) => r.fulfillmentCreatedAt },
+    { label: 'Fecha actualización', value: (r) => r.lastCarrierUpdateAt || r.updatedAt },
+];
+
+const BILLING_COLUMNS = [
+    { label: 'Pedido', value: (r) => r.orderNumber },
+    { label: 'Cliente', value: (r) => r.customer?.name },
+    { label: 'Documento', value: (r) => r.customer?.document },
+    { label: 'Total', value: (r) => (r.total === null || r.total === undefined ? '' : String(r.total).replace('.', ',')) },
+    { label: 'Tags', value: (r) => (r.tags || []).join(', ') },
+    { label: 'Nota', value: (r) => String(r.note || '').slice(0, 200) },
+    { label: 'Fecha pedido', value: (r) => r.shopifyCreatedAt },
+    { label: 'Canal', value: (r) => (r.channel === 'omnicanalidad' ? 'Omnicanalidad' : 'Pedidos online') },
+    { label: 'Factura', value: (r) => r.invoiceNumber },
+];
+
+export const EXPORT_DATASETS = ['shipments', 'novelty', 'stuck', 'billing'];
+
+const EXPORT_CHANNELS = ['all', 'pedidos_online', 'omnicanalidad'];
+const EXPORT_INVOICE = ['all', 'invoiced', 'not_invoiced'];
+
+/**
+ * Filtros del dataset billing. Faltante -> 'all'; valor fuera de lista -> 400.
+ */
+export function parseExportFilters(query = {}) {
+    const pick = (name, allowed) => {
+        const v = query[name];
+        if (v === undefined || v === null || v === '') return 'all';
+        if (typeof v !== 'string' || !allowed.includes(v)) {
+            const err = new Error(`Filtro inválido: ${name}`);
+            err.statusCode = 400;
+            throw err;
+        }
+        return v;
+    };
+    return { channel: pick('channel', EXPORT_CHANNELS), invoice: pick('invoice', EXPORT_INVOICE) };
+}
 
 /**
  * Filas completas (sin límite de 50) para exportar a CSV.
  */
-export async function exportDataset(name, range, deps = {}) {
+export async function exportDataset(name, range, deps = {}, filters = { channel: 'all', invoice: 'all' }) {
     const Fulfillment = deps.Fulfillment || FulfillmentModel;
     const now = deps.now || new Date();
+    if (name === 'billing') {
+        const Order = deps.Order || OrderModel;
+        const orderMatch = { shopifyCreatedAt: { $gte: range.from, $lte: range.to }, cancelledAt: null };
+        if (filters.channel && filters.channel !== 'all') orderMatch.channel = filters.channel;
+        if (filters.invoice === 'not_invoiced') orderMatch.invoiceNumber = 'Sin facturar';
+        else if (filters.invoice === 'invoiced') orderMatch.invoiceNumber = { $ne: 'Sin facturar' };
+        const orders = await Order.find(orderMatch, {
+            orderNumber: 1,
+            customer: 1,
+            total: 1,
+            tags: 1,
+            note: 1,
+            shopifyCreatedAt: 1,
+            channel: 1,
+            invoiceNumber: 1,
+        })
+            .sort({ shopifyCreatedAt: -1 })
+            .limit(EXPORT_LIMIT)
+            .lean();
+        return { csv: toCsv(BILLING_COLUMNS, orders), count: orders.length, truncated: orders.length === EXPORT_LIMIT };
+    }
     let match;
     if (name === 'shipments') {
         match = { fulfillmentCreatedAt: { $gte: range.from, $lte: range.to } };
@@ -522,6 +583,40 @@ export async function exportDataset(name, range, deps = {}) {
         const err = new Error(`Dataset inválido. Usar: ${EXPORT_DATASETS.join(', ')}`);
         err.statusCode = 400;
         throw err;
+    }
+    if (name === 'novelty') {
+        const rows = await Fulfillment.aggregate([
+            { $match: match },
+            { $sort: { fulfillmentCreatedAt: -1 } },
+            { $limit: EXPORT_LIMIT },
+            ...orderLookup,
+            {
+                $project: {
+                    orderNumber: '$order.orderNumber',
+                    orderId: 1,
+                    customer: '$order.customer.name',
+                    document: '$order.customer.document',
+                    address1: '$order.shippingAddress.address1',
+                    address2: '$order.shippingAddress.address2',
+                    city: '$order.shippingAddress.city',
+                    trackingNumber: 1,
+                    carrier: carrierExpr,
+                    fulfillmentCreatedAt: 1,
+                    lastCarrierUpdateAt: 1,
+                    updatedAt: 1,
+                    line: {
+                        $cond: [
+                            { $gt: [{ $size: { $ifNull: ['$products', []] } }, 0] },
+                            '$products',
+                            { $ifNull: ['$order.products', []] },
+                        ],
+                    },
+                },
+            },
+            { $unwind: { path: '$line', preserveNullAndEmptyArrays: true } },
+            { $limit: EXPORT_LIMIT },
+        ]);
+        return { csv: toCsv(NOVELTY_COLUMNS, rows), count: rows.length, truncated: rows.length === EXPORT_LIMIT };
     }
     const rows = await Fulfillment.aggregate([
         { $match: match },

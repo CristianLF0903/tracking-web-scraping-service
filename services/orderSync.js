@@ -4,6 +4,7 @@ import Fulfillment, { FULFILLMENT_STATUSES } from '../models/Fulfillment.js';
 import { recordEvent } from '../lib/events.js';
 import {
     getTrackingCompany,
+    normalizeCarrierName,
     normalizeName,
     normalizePhone,
     normalizeShopifyId,
@@ -71,7 +72,7 @@ async function extractFulfillmentTracking(sf) {
     const trackingNumber = String(sf?.tracking_number || tNums[0] || '').trim();
     const trackingUrl = String(sf?.tracking_url || tUrls[0] || '').trim();
     const trackingCompany =
-        (await getTrackingCompany(trackingUrl)) || String(sf?.tracking_company || '').trim();
+        (await getTrackingCompany(trackingUrl)) || (await normalizeCarrierName(sf?.tracking_company));
     const hasCompleteGuide = Boolean(trackingNumber && trackingUrl && trackingCompany);
 
     return {
@@ -183,6 +184,7 @@ export async function syncOrderFromShopify(
         },
         products,
         tags,
+        note: String(shopifyOrder.note || '').trim(),
         cancelledAt: shopifyOrder.cancelled_at ? new Date(shopifyOrder.cancelled_at) : null,
     };
 
