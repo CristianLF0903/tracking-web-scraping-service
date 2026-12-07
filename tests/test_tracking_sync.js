@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import Event from '../models/Event.js';
 import { decideUpdate, isBrowserLaunchError } from '../services/trackingSync.js';
-import { resolveCarrierKey, carrierGroup } from '../services/trackingDispatcher.js';
+import { resolveCarrierKey, carrierGroup, isUnsupportedOnVercel, consultarPorTransportadora } from '../services/trackingDispatcher.js';
 
 function testDecideUpdate() {
     const f = (status, orig = '') => ({ status, lastCarrierOriginalStatus: orig });
@@ -42,9 +42,25 @@ function testEventSources() {
     assert.equal(ev.validateSync(), undefined);
 }
 
+async function testUnsupportedOnVercel() {
+    const vercel = { VERCEL: '1' };
+    assert.equal(isUnsupportedOnVercel('transprensa', vercel), true);
+    assert.equal(isUnsupportedOnVercel('interrapidisimo', vercel), true);
+    assert.equal(isUnsupportedOnVercel('coordinadora', vercel), false);
+    assert.equal(isUnsupportedOnVercel('interrapidisimo', {}), false);
+    const prev = process.env.VERCEL;
+    process.env.VERCEL = '1';
+    try {
+        assert.equal(await consultarPorTransportadora('123', 'interrapidisimo'), null);
+    } finally {
+        if (prev === undefined) delete process.env.VERCEL; else process.env.VERCEL = prev;
+    }
+}
+
 testEventSources();
 testBrowserLaunchError();
 testDecideUpdate();
 testResolveCarrierKey();
+await testUnsupportedOnVercel();
 console.log('test_tracking_sync: OK');
 process.exit(0);

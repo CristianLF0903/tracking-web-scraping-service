@@ -17,8 +17,18 @@ export const TRANSPORTADORAS_VALIDAS = [
     'rapidoochoa', 'tcc', 'veloenvios', 'transprensa', 'haceb', 'mabe', 'interrapidisimo'
 ];
 
+// Transportadoras que no funcionan en Vercel: transprensa necesita Camoufox y el
+// ALTCHA de Inter Rapidísimo rechaza las IP de Vercel (403 "Denied by access rules").
+export const UNSUPPORTED_ON_VERCEL = new Set(['transprensa', 'interrapidisimo']);
+
+export function isUnsupportedOnVercel(key, env = process.env) {
+    return env.VERCEL === '1' && UNSUPPORTED_ON_VERCEL.has(key);
+}
+
 // ─── Helper: despachar consulta según transportadora ──────────────────────────
 export async function consultarPorTransportadora(guia, transportadora) {
+    // Evita lanzar el navegador (y esperar el timeout) en Vercel
+    if (isUnsupportedOnVercel(transportadora)) return null;
     switch (transportadora) {
         case 'servientrega': return consultarGuia(guia);
         case 'aldia':        return consultarGuiaAldia(guia);

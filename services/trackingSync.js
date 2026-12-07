@@ -1,7 +1,7 @@
 import Fulfillment, { FULFILLMENT_STATUSES } from '../models/Fulfillment.js';
 import Order from '../models/Order.js';
 import { updateFulfillmentStatus } from './orderSync.js';
-import { consultarPorTransportadora, resolveScraperKey, carrierGroup } from './trackingDispatcher.js';
+import { consultarPorTransportadora, resolveScraperKey, carrierGroup, isUnsupportedOnVercel } from './trackingDispatcher.js';
 
 export const STATUS_RANK = { Preparando: 0, Enviado: 1, 'En camino': 2, Novedad: 2, Entregado: 3 };
 
@@ -128,7 +128,7 @@ export async function runTrackingSync({ group = 'http', budgetMs, limit } = {}) 
             await markChecked(f._id);
             continue;
         }
-        if (key === 'transprensa' && process.env.VERCEL === '1') {
+        if (isUnsupportedOnVercel(key)) {
             summary.prefiltered++;
             addResult(f, key, 'skipped', 'unsupported_on_vercel');
             await markChecked(f._id);
