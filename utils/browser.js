@@ -5,6 +5,9 @@ import StealthPlugin from 'puppeteer-extra-plugin-stealth'
 import chromium from '@sparticuz/chromium'
 import playwright from 'playwright'
 import { createRequire } from 'module'
+import fs from 'fs' // DIAG
+import os from 'os' // DIAG
+import path from 'path' // DIAG
 
 const require = createRequire(import.meta.url)
 let Camoufox
@@ -51,7 +54,7 @@ export async function launchBrowser(options = {}) {
 			// @sparticuz/chromium usa el build "headless shell": chromium.headless es
 			// undefined y Puppeteer caería en headless nuevo (Target closed).
 			// Se fuerza 'shell' y se generan los args según el README del paquete.
-			return await puppeteerCore.launch({
+			const launchOptions = {
 				args: [
 					...puppeteerCore.defaultArgs({ args: chromium.args, headless: 'shell' }),
 					'--hide-scrollbars',
@@ -62,7 +65,83 @@ export async function launchBrowser(options = {}) {
 				headless: 'shell',
 				ignoreHTTPSErrors: true,
 				...options,
+			}
+
+			// DIAG: diagnóstico temporal, solo con BROWSER_DIAG=true o en preview de Vercel
+			const diag =
+				process.env.BROWSER_DIAG === 'true' ||
+				process.env.VERCEL_ENV === 'preview'
+			if (!diag) return await puppeteerCore.launch(launchOptions)
+
+			// DIAG: versión de un paquete leyendo su package.json
+			const pkgVersion = (name) => {
+				try {
+					return JSON.parse(
+						fs.readFileSync(
+							path.join(process.cwd(), 'node_modules', name, 'package.json'),
+							'utf8',
+						),
+					).version
+				} catch (e) {
+					try {
+						return require(`${name}/package.json`).version
+					} catch (e2) {
+						return `error: ${e2.message}`
+					}
+				}
+			}
+			// DIAG: entorno, memoria, ruta del ejecutable y args finales
+			console.log(
+				'[Browser][DIAG]',
+				JSON.stringify({
+					node: process.version,
+					arch: process.arch,
+					totalMemMB: Math.round(os.totalmem() / 1048576),
+					freeMemMB: Math.round(os.freemem() / 1048576),
+					lambdaMemMB: process.env.AWS_LAMBDA_FUNCTION_MEMORY_SIZE,
+					executablePath: launchOptions.executablePath,
+					sparticuzChromium: pkgVersion('@sparticuz/chromium'),
+					puppeteerCore: pkgVersion('puppeteer-core'),
+					args: launchOptions.args,
+				}),
+			)
+
+			// DIAG: dumpio envía stdout/stderr de Chromium a los logs de Vercel
+			const browser = await puppeteerCore.launch({
+				...launchOptions,
+				dumpio: true,
 			})
+			browser.on('disconnected', () =>
+				console.error('[Browser][DIAG] disconnected'),
+			)
+			try {
+				console.log('[Browser][DIAG] version', await browser.version())
+			} catch (e) {
+				console.error('[Browser][DIAG] version error:', e.message)
+			}
+			// DIAG: archivos de /tmp relacionados con Chromium y existencia del binario
+			try {
+				console.log(
+					'[Browser][DIAG] ls',
+					JSON.stringify({
+						tmp: fs
+							.readdirSync('/tmp')
+							.filter((f) => /chrom|al2|swiftshader/i.test(f)),
+						exists: fs.existsSync(launchOptions.executablePath),
+					}),
+				)
+			} catch (e) {
+				console.error('[Browser][DIAG] ls error:', e.message)
+			}
+			// DIAG: smoke test; distingue contexto por defecto vs createBrowserContext
+			try {
+				const p = await browser.newPage()
+				await p.close()
+				console.log('[Browser][DIAG] smoke newPage OK')
+			} catch (e) {
+				console.error('[Browser][DIAG] smoke newPage FAIL:', e.message, e.stack)
+			}
+			return browser
 		} catch (error) {
 			console.error(
 				'[Browser] Error al lanzar puppeteer-core en producción:',
