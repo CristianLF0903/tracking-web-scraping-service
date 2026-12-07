@@ -55,11 +55,12 @@ export async function launchBrowser(options = {}) {
 			// undefined y Puppeteer caería en headless nuevo (Target closed).
 			// Se fuerza 'shell' y se generan los args según el README del paquete.
 			const launchOptions = {
+				// --single-process impide crear contextos (createBrowserContext) y tumba el navegador en Vercel
 				args: [
 					...puppeteerCore.defaultArgs({ args: chromium.args, headless: 'shell' }),
 					'--hide-scrollbars',
 					'--disable-web-security',
-				],
+				].filter((a) => a !== '--single-process'),
 				defaultViewport: chromium.defaultViewport,
 				executablePath: await chromium.executablePath(),
 				headless: 'shell',
