@@ -33,6 +33,8 @@ Los crons los dispara **Shopify Flow**, porque el plan Hobby de Vercel no permit
 │                              # shopifyAuth, whatsappWebhook, dashboard
 ├── services/
 │   ├── <transportadora>.js    # Un scraper o cliente API por transportadora
+│   ├── exxe.js                # Cliente API de Exxe Logística (Solex)
+│   ├── exxeGuides.js          # Cron que crea el fulfillment con la guía de Exxe
 │   ├── trackingDispatcher.js  # Elige el scraper según la transportadora
 │   ├── trackingSync.js        # Cron de rastreo
 │   ├── orderSync.js           # Ingesta y sincronización de pedidos y envíos
@@ -108,9 +110,37 @@ Los previews de Vercel están protegidos: agrega el header o el parámetro `x-ve
 | `GET /api/cron/complete-orders?limit=` | Completa pedidos sin envío (40 por defecto, máx. 200) |
 | `GET /api/cron/sync-invoices?limit=` | Revisa la factura en un metafield (50 por defecto, máx. 200). Al terminar envía los WhatsApp en cola |
 | `GET /api/cron/tracking-sync?group=http\|browser&limit=` | Rastrea las guías que no están entregadas. `browser` procesa hasta `TRACKING_BROWSER_MAX` guías (3) |
+| `GET /api/cron/exxe-guides?limit=` | Crea el fulfillment con guía de los pedidos Exxe Logística (40 por defecto, máx. 200). Al terminar envía los WhatsApp en cola |
 | `GET /api/cron/notifications?limit=` | Envía los WhatsApp pendientes |
 
 Cada corrida respeta `CRON_TIME_BUDGET_MS` (25000), que debe ser menor que el timeout de la acción HTTP de Flow.
+
+#### `exxe-guides`
+
+Flow lo dispara cada hora (Scheduled time + Send HTTP request, con `Authorization: Bearer <CRON_SECRET>`).
+
+1. Selecciona pedidos con el tag `exxe-logistica`, facturados (`invoiceNumber` distinto de `Sin facturar`), no cancelados, con envío y con un fulfillment `Preparando` sin número de guía. Rota por `Order.exxeGuideCheckedAt`, así que cada corrida revisa primero los pedidos consultados hace más tiempo.
+2. Consulta Exxe por el número de factura (formato `030 - 177642`).
+3. Si ya existe la guía, crea el fulfillment en Shopify con el tracking: la empresa sale del diccionario `carriers` y la URL es `https://solexapp.exxe.com.co/SolexRC/g?Numero=<guía>`.
+4. Sincroniza el pedido en MongoDB: el fulfillment pasa a `Enviado` y se encola la notificación `shipped`.
+
+Respuesta:
+
+```json
+{
+  "success": true,
+  "totalPending": 12,
+  "processed": 12,
+  "stoppedByBudget": false,
+  "fulfilled": 3,
+  "notFound": 9,
+  "errors": 0,
+  "results": [],
+  "notifications": {}
+}
+```
+
+`stoppedByBudget: true` indica que se agotó `CRON_TIME_BUDGET_MS` antes de revisar todos los pedidos; los restantes se retoman en la siguiente corrida. `EXXE_NOTIFY_CUSTOMER=false` evita el correo de Shopify al crear el fulfillment.
 
 ### Shopify
 
@@ -143,7 +173,7 @@ Cada corrida respeta `CRON_TIME_BUDGET_MS` (25000), que debe ser menor que el ti
 |---|---|---|
 | Servientrega | API REST | `servientrega` |
 | Aldía Logística | Scraping (axios) | `aldia` |
-| Solex App | Scraping (axios) | `solexapp` |
+| Solex App (Exxe Logística) | API REST (axios) | `solexapp` |
 | Coordinadora | Scraping (puppeteer) | `coordinadora` |
 | Envia.co | Scraping (puppeteer) | `envia` |
 | Rápido Ochoa | Scraping (puppeteer) | `rapidoochoa` |
@@ -158,6 +188,8 @@ Todas devuelven el mismo formato. Los estados se normalizan a `Preparando`, `Env
 El nombre de la transportadora se normaliza al guardarlo: si coincide con el nombre o la clave de la colección `carriers` (sin tildes ni mayúsculas) se usa el nombre del diccionario; si no, se pasa a Title Case. Para corregir guías ya guardadas usa `pnpm normalize:carriers`: por defecto solo lista los cambios (dry-run) y con `--apply` los escribe.
 
 La colección `carriers` traduce el `trackingCompany` de Shopify a la clave del scraper y al grupo `http` o `browser`. La clave es el dominio sin TLD, en minúsculas. Se siembra con `pnpm seed:carriers`, que no sobrescribe ediciones manuales, y se cachea según `CARRIERS_CACHE_TTL_MS` (300000).
+
+Solex usa la API de Exxe Logística (Solexapi), no scraping: `services/exxe.js` hace `POST /Login` con `EXXE_USERNAME` y `EXXE_PASSWORD`, guarda el bearer token hasta el `exp` del JWT y reintenta el login si recibe 401. El rastreo es `GET /shipment/getTracking/{guía o factura}`. Pertenece al grupo `http`.
 
 Camoufox no está disponible en Vercel; ahí se usa Playwright Firefox como respaldo.
 
@@ -264,6 +296,8 @@ Ver `.env.example`. Las principales:
 | `API_KEY_SHOPIFY_FLOW`, `CRON_SECRET`, `CRON_TIME_BUDGET_MS` | Shopify Flow y crons |
 | `SHOPIFY_STORE`, `SHOPIFY_CLIENT_ID`, `SHOPIFY_CLIENT_SECRET`, `SHOPIFY_API_VERSION` | App de Shopify |
 | `TRACKING_BROWSER_MAX`, `CARRIERS_CACHE_TTL_MS` | Rastreo |
+| `EXXE_API_URL`, `EXXE_USERNAME`, `EXXE_PASSWORD` | API de Exxe Logística (Solexapi). La URL base es `https://solexapp.exxe.com.co/Solexapi/api` |
+| `EXXE_NOTIFY_CUSTOMER` | `false` crea el fulfillment sin enviar correo de Shopify al cliente (`true` por defecto) |
 | `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_API_VERSION` | WhatsApp Cloud API |
 | `WHATSAPP_NOTIFICATIONS_ENABLED` | `false` no encola ni envía (usar en Preview) |
 | `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_APP_SECRET` | Webhook (el App Secret es obligatorio) |
@@ -295,6 +329,9 @@ En `shipments.csv`, exporta `_order_id` y `_fulfillment_id` como texto. Si no, l
 pnpm test                       # scrapers y batch
 pnpm test:orders                # también: auth, carriers, tracking-sync, whatsapp,
 pnpm test:dashboard             #   notifications, shopify-auth, whatsapp-webhook
+pnpm test:exxe                  # login y tracking contra la API de Exxe
 ```
+
+`test:exxe` necesita `EXXE_API_URL`, `EXXE_USERNAME` y `EXXE_PASSWORD` en `.env`.
 
 `test:auth` necesita `JWT_SECRET`, `API_CLIENT_ID` y `API_CLIENT_SECRET` en `.env`.
