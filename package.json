@@ -14,6 +14,7 @@
 		"test:orders": "node tests/test_orders.js",
 		"test:carriers": "node tests/test_carriers.js",
 		"test:exxe": "node tests/test_exxe.js",
+		"test:inter": "node tests/test_interrapidisimo.js",
 		"test:tracking-sync": "node tests/test_tracking_sync.js",
 		"test:whatsapp": "node tests/test_whatsapp.js",
 		"test:notifications": "node tests/test_notifications.js",
@@ -24,6 +25,7 @@
 		"migrate:shipments": "node scripts/migrate-shipments.js",
 		"normalize:carriers": "node scripts/normalize-carriers.js",
 		"migrate:orders": "node scripts/sync-orders-from-file.js",
+		"sync:carriers": "node scripts/sync-carrier-scrapers.js",
 		"seed:carriers": "node scripts/seed-carriers.js",
 		"seed:whatsapp": "node scripts/seed-whatsapp-templates.js"
 	},
