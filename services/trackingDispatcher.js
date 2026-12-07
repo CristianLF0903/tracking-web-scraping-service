@@ -1,6 +1,6 @@
 import { consultarGuia } from './servientrega.js';
 import { consultarGuiaAldia } from './aldia.js';
-import { consultarGuiaSolex } from './solex.js';
+import { consultarGuiaExxe } from './exxe.js';
 import { consultarGuiaCoordinadora } from './coordinadora.js';
 import { consultarGuiaEnvia } from './envia.js';
 import { consultarGuiaRapidoOchoa } from './rapidoochoa.js';
@@ -21,7 +21,7 @@ export async function consultarPorTransportadora(guia, transportadora) {
     switch (transportadora) {
         case 'servientrega': return consultarGuia(guia);
         case 'aldia':        return consultarGuiaAldia(guia);
-        case 'solexapp':     return consultarGuiaSolex(guia);
+        case 'solexapp':     return consultarGuiaExxe(guia);
         case 'coordinadora': return consultarGuiaCoordinadora(guia);
         case 'envia':        return consultarGuiaEnvia(guia);
         case 'rapidoochoa':  return consultarGuiaRapidoOchoa(guia);
@@ -47,7 +47,7 @@ const CARRIER_KEYWORDS = [
     ['envia', 'envia'],
     ['solexapp', 'solexapp'],
     ['solex', 'solexapp'],
-    ['exxe', 'solexapp'], // temporal hasta tener exxe.js
+    ['exxe', 'solexapp'],
     ['rapidoochoa', 'rapidoochoa'],
     ['veloenvios', 'veloenvios'],
     ['tcc', 'tcc'],
