@@ -202,7 +202,7 @@ Inter Rapidísimo (`services/interrapidisimo.js`, grupo `browser`) abre `https:/
 | Entregamos tu envío | `Entregado` |
 | devolución, novedad, no pudimos, intento | `Novedad` |
 
-Riesgo: ALTCHA Sentinel puede puntuar como bot las IP de Vercel o el modo headless. Si bloquea, pide a Inter Rapidísimo su API corporativa.
+En Vercel se omite (`unsupported_on_vercel`) porque el ALTCHA de Inter rechaza las IP de Vercel; desde Colombia funciona. La API corporativa de Inter Rapidísimo está pendiente.
 
 Camoufox no está disponible en Vercel; ahí se usa Playwright Firefox como respaldo.
 
