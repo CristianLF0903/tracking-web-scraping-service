@@ -48,11 +48,18 @@ export async function launchBrowser(options = {}) {
 
 	if (isProduction) {
 		try {
+			// @sparticuz/chromium usa el build "headless shell": chromium.headless es
+			// undefined y Puppeteer caería en headless nuevo (Target closed).
+			// Se fuerza 'shell' y se generan los args según el README del paquete.
 			return await puppeteerCore.launch({
-				args: [...chromium.args, '--hide-scrollbars', '--disable-web-security'],
+				args: [
+					...puppeteerCore.defaultArgs({ args: chromium.args, headless: 'shell' }),
+					'--hide-scrollbars',
+					'--disable-web-security',
+				],
 				defaultViewport: chromium.defaultViewport,
 				executablePath: await chromium.executablePath(),
-				headless: chromium.headless,
+				headless: 'shell',
 				ignoreHTTPSErrors: true,
 				...options,
 			})
