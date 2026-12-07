@@ -462,6 +462,8 @@ export function toCsv(columns, rows) {
     const cell = (v) => {
         if (v === null || v === undefined) return '';
         let s = v instanceof Date ? v.toISOString() : String(v);
+        // Lectores que parten por línea rompen con saltos/tabs embebidos: se aplanan a un espacio
+        if (typeof v === 'string') s = s.replace(/[\r\n\t]+/g, ' ').trim();
         // Evita inyección de fórmulas en Excel
         if (typeof v === 'string' && (/^[=+@\t\r]/.test(s) || (s.startsWith('-') && !/^-\d+([.,]\d+)?$/.test(s)))) s = `'${s}`;
         return /[;"\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
@@ -510,7 +512,7 @@ const BILLING_COLUMNS = [
     { label: 'Documento', value: (r) => r.customer?.document },
     { label: 'Total', value: (r) => (r.total === null || r.total === undefined ? '' : String(r.total).replace('.', ',')) },
     { label: 'Tags', value: (r) => (r.tags || []).join(', ') },
-    { label: 'Nota', value: (r) => String(r.note || '').slice(0, 200) },
+    { label: 'Nota', value: (r) => String(r.note || '').replace(/[\r\n\t]+/g, ' ').trim().slice(0, 200) },
     { label: 'Fecha pedido', value: (r) => r.shopifyCreatedAt },
     { label: 'Canal', value: (r) => (r.channel === 'omnicanalidad' ? 'Omnicanalidad' : 'Pedidos online') },
     { label: 'Factura', value: (r) => r.invoiceNumber },

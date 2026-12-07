@@ -95,9 +95,10 @@ function testCsv() {
             { g: 'A1', d: 'Dirección; errada' },
             { g: 'B"2', d: 'línea\nnueva' },
             { g: null, d: undefined },
+            { g: 'C3', d: 'a\r\n\r\nb\tc' },
         ]
     );
-    assert.equal(csv, '﻿Guía;Detalle\r\nA1;"Dirección; errada"\r\n"B""2";"línea\nnueva"\r\n;\r\n');
+    assert.equal(csv, '﻿Guía;Detalle\r\nA1;"Dirección; errada"\r\n"B""2";línea nueva\r\n;\r\nC3;a b c\r\n');
 }
 
 async function testHistoryValidation() {
