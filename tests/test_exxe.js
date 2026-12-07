@@ -1,0 +1,83 @@
+import assert from 'node:assert/strict';
+import { pathToFileURL } from 'node:url';
+import {
+    normalizarEstado,
+    parseExxeDate,
+    parseExxeTracking,
+    buildExxeTrackingUrl,
+} from '../services/exxe.js';
+
+const FIXTURE = {
+    DeliveryNumber: '3185023373',
+    ReferenceDocument: '030 - 177642',
+    Code: 0,
+    ShipFromID: '811028650',
+    DeliveryDate: '0001-01-01T00:00:00',
+    StatusDelivery: [
+        { Status: 'ENTREGA EXXE', StatusDate: '2025-12-18T15:54:40.703', type: 'EVENTO', Description: '' },
+        { Status: 'GUIA EN REPARTO', StatusDate: '2025-12-18T05:06:25.31', type: 'EVENTO' },
+        { Status: 'CONSOLIDACION DE CARGA*-', StatusDate: '2025-12-17T23:50:34.573', type: 'NOVEDAD' },
+        { Status: 'GUIA CREADA', StatusDate: '2025-12-16T15:26:06.97', type: 'EVENTO' },
+        { Status: 'EN PREDESPACHO', StatusDate: '2025-12-16T15:23:09.58', type: 'EVENTO' },
+    ],
+};
+
+export async function testExxe() {
+    // normalizarEstado
+    assert.equal(normalizarEstado('EN PREDESPACHO'), 'Enviado');
+    assert.equal(normalizarEstado('GUIA CREADA'), 'Enviado');
+    assert.equal(normalizarEstado('ENTREGA EXXE'), 'Entregado');
+    assert.equal(normalizarEstado('GUIA EN REPARTO'), 'En camino');
+    assert.equal(normalizarEstado('CONSOLIDACION DE CARGA*-'), 'En camino');
+    assert.equal(normalizarEstado('DEVOLUCION'), 'Novedad');
+    assert.equal(normalizarEstado(''), 'En camino');
+    assert.equal(normalizarEstado(null), 'En camino');
+
+    // parseExxeDate (hora Colombia UTC-5)
+    assert.equal(parseExxeDate('2026-09-02T17:27:06.76'), '2026-09-02T22:27:06.760Z');
+    assert.equal(parseExxeDate('0001-01-01T00:00:00'), null);
+    assert.equal(parseExxeDate(null), null);
+    assert.equal(parseExxeDate('basura'), null);
+
+    // parseExxeTracking
+    const t = parseExxeTracking(FIXTURE);
+    assert.equal(t.estadoActual, 'Entregado');
+    assert.equal(t.estadoOriginal, 'ENTREGA EXXE');
+    assert.equal(t.fechaActualizacion, '2025-12-18T20:54:40.703Z');
+    assert.equal(t.fechaEntrega, '2025-12-18T20:54:40.703Z');
+    assert.equal(t.fechaEnvio, '2025-12-16T20:26:06.970Z');
+    assert.equal(t.guia, '3185023373');
+    assert.equal(t.factura, '030 - 177642');
+
+    // Orden de eventos no importa (se ordena por fecha)
+    const rev = parseExxeTracking({ ...FIXTURE, StatusDelivery: [...FIXTURE.StatusDelivery].reverse() });
+    assert.equal(rev.estadoActual, 'Entregado');
+
+    // No entregado: sin fechaEntrega
+    const enCamino = parseExxeTracking({ ...FIXTURE, StatusDelivery: FIXTURE.StatusDelivery.slice(1) });
+    assert.equal(enCamino.estadoActual, 'En camino');
+    assert.equal(enCamino.fechaEntrega, null);
+
+    // No encontrado
+    assert.equal(
+        parseExxeTracking({
+            Code: -1,
+            Message: 'No se encontraron registros con ese documento',
+            ShipFromID: null,
+            DeliveryNumber: 'x',
+            StatusDelivery: null,
+        }),
+        null
+    );
+    assert.equal(parseExxeTracking(null), null);
+
+    // buildExxeTrackingUrl
+    assert.equal(buildExxeTrackingUrl('123'), 'https://solexapp.exxe.com.co/SolexRC/g?Numero=123');
+
+    // runExxeGuidesSync: omitido, usa Fulfillment/Order (Mongoose) directamente y requiere DB.
+    console.log('✔ Exxe OK');
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+    testExxe().then(() => process.exit(0)).catch((e) => { console.error(e); process.exit(1); });
+}

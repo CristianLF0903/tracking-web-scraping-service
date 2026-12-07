@@ -1,5 +1,5 @@
 import { test as testAldia } from './test_aldia.js';
-import { test as testSolex } from './test_solex.js';
+import { testExxe } from './test_exxe.js';
 import { test as testCoordinadora } from './test_coordinadora.js';
 import { testBatch } from './test_batch.js';
 
@@ -23,11 +23,11 @@ async function runAllTests() {
     }
 
     try {
-        console.log('--- Running Solex Tests ---');
-        await testSolex();
-        console.log('✔ Solex Tests Completed\n');
+        console.log('--- Running Exxe Tests ---');
+        await testExxe();
+        console.log('✔ Exxe Tests Completed\n');
     } catch (error) {
-        console.error('✘ Solex Tests Failed:', error);
+        console.error('✘ Exxe Tests Failed:', error);
     }
 
     try {

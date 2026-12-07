@@ -1,5 +1,5 @@
 import { consultarGuiaAldia } from '../services/aldia.js';
-import { consultarGuiaSolex } from '../services/solex.js';
+import { consultarGuiaExxe } from '../services/exxe.js';
 import { fileURLToPath } from 'url';
 
 export async function testNormalization() {

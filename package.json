@@ -13,6 +13,7 @@
 		"test:auth": "node tests/test_auth.js",
 		"test:orders": "node tests/test_orders.js",
 		"test:carriers": "node tests/test_carriers.js",
+		"test:exxe": "node tests/test_exxe.js",
 		"test:tracking-sync": "node tests/test_tracking_sync.js",
 		"test:whatsapp": "node tests/test_whatsapp.js",
 		"test:notifications": "node tests/test_notifications.js",
