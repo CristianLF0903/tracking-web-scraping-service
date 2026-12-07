@@ -35,6 +35,7 @@ Los crons los dispara **Shopify Flow**, porque el plan Hobby de Vercel no permit
 │   ├── <transportadora>.js    # Un scraper o cliente API por transportadora
 │   ├── exxe.js                # Cliente API de Exxe Logística (Solex)
 │   ├── exxeGuides.js          # Cron que crea el fulfillment con la guía de Exxe
+│   ├── interrapidisimo.js     # Scraper de Inter Rapidísimo (Puppeteer, grupo browser)
 │   ├── trackingDispatcher.js  # Elige el scraper según la transportadora
 │   ├── trackingSync.js        # Cron de rastreo
 │   ├── orderSync.js           # Ingesta y sincronización de pedidos y envíos
@@ -45,7 +46,7 @@ Los crons los dispara **Shopify Flow**, porque el plan Hobby de Vercel no permit
 ├── models/                    # Order, Fulfillment, Event, Notification, Carrier,
 │                              # WhatsappTemplate, ShopifySession, InboundMessage
 ├── views/dashboardPage.js     # HTML del panel embebido
-├── scripts/                   # Migraciones históricas y seeds
+├── scripts/                   # Migraciones históricas, seeds y sync-carrier-scrapers.js
 ├── utils/                     # browser, htmlParser, fileUtils
 ├── tests/                     # Pruebas por módulo
 ├── shopify.app.toml           # Configuración de la app (Shopify CLI)
@@ -176,6 +177,7 @@ Respuesta:
 | Solex App (Exxe Logística) | API REST (axios) | `solexapp` |
 | Coordinadora | Scraping (puppeteer) | `coordinadora` |
 | Envia.co | Scraping (puppeteer) | `envia` |
+| Inter Rapidísimo | Scraping (puppeteer) | `interrapidisimo` |
 | Rápido Ochoa | Scraping (puppeteer) | `rapidoochoa` |
 | TCC | Scraping (puppeteer) | `tcc` |
 | Veloenvios | Scraping (puppeteer) | `veloenvios` |
@@ -190,6 +192,17 @@ El nombre de la transportadora se normaliza al guardarlo: si coincide con el nom
 La colección `carriers` traduce el `trackingCompany` de Shopify a la clave del scraper y al grupo `http` o `browser`. La clave es el dominio sin TLD, en minúsculas. Se siembra con `pnpm seed:carriers`, que no sobrescribe ediciones manuales, y se cachea según `CARRIERS_CACHE_TTL_MS` (300000).
 
 Solex usa la API de Exxe Logística (Solexapi), no scraping: `services/exxe.js` hace `POST /Login` con `EXXE_USERNAME` y `EXXE_PASSWORD`, guarda el bearer token hasta el `exp` del JWT y reintenta el login si recibe 401. El rastreo es `GET /shipment/getTracking/{guía o factura}`. Pertenece al grupo `http`.
+
+Inter Rapidísimo (`services/interrapidisimo.js`, grupo `browser`) abre `https://siguetuenvio.interrapidisimo.com/` con Puppeteer (`getSharedBrowser`) y escribe la guía; la propia página resuelve el reto anti-bot ALTCHA. El scraper lee la respuesta JSON de `gateway.interrapidisimo.com` `ResultadoConsulta/ConsultarGuias` (`estadoGuia`, `fechaCreacion`) y, como respaldo para las fechas de las etapas, la línea de tiempo del DOM. El estado se mapea por el texto de `estadoGuia`:
+
+| `estadoGuia` | Estado |
+|---|---|
+| Recibimos tu envío | `Enviado` |
+| bodega, viajando, reparto, recoge en oficina | `En camino` |
+| Entregamos tu envío | `Entregado` |
+| devolución, novedad, no pudimos, intento | `Novedad` |
+
+Riesgo: ALTCHA Sentinel puede puntuar como bot las IP de Vercel o el modo headless. Si bloquea, pide a Inter Rapidísimo su API corporativa.
 
 Camoufox no está disponible en Vercel; ahí se usa Playwright Firefox como respaldo.
 
@@ -314,10 +327,13 @@ En Vercel, después de cambiar una variable hay que hacer redeploy. Preview y Pr
 pnpm seed:carriers
 pnpm seed:whatsapp
 pnpm normalize:carriers            # dry-run; agrega --apply para escribir
+pnpm sync:carriers --dry-run       # solo reporta; sin --dry-run aplica
 node scripts/migrate-billing.js --file=ruta/pedidos_online.tsv --channel=pedidos_online
 node scripts/migrate-billing.js --file=ruta/omnicanalidad.tsv --channel=omnicanalidad
 node scripts/migrate-shipments.js --file=ruta/shipments.csv
 ```
+
+`seed:carriers` solo inserta. `sync:carriers` (`scripts/sync-carrier-scrapers.js`) copia `scraperKey` desde `DEFAULT_CARRIERS` (`lib/carriers.js`) a la colección `carriers` y, para los fulfillments no entregados de las transportadoras cambiadas, pone `trackingGroup` y `trackingCarrierKey` en `null` para que `tracking-sync` los reclasifique. Con `--dry-run` solo informa, sin escribir. Úsalo tras agregar un scraper nuevo, como `interrapidisimo`.
 
 En `shipments.csv`, exporta `_order_id` y `_fulfillment_id` como texto. Si no, la notación científica los trunca.
 
@@ -330,7 +346,10 @@ pnpm test                       # scrapers y batch
 pnpm test:orders                # también: auth, carriers, tracking-sync, whatsapp,
 pnpm test:dashboard             #   notifications, shopify-auth, whatsapp-webhook
 pnpm test:exxe                  # login y tracking contra la API de Exxe
+pnpm test:inter                 # scraper de Inter Rapidísimo
 ```
+
+`test:inter` abre un navegador real y consulta el sitio de Inter Rapidísimo; no necesita variables de entorno propias.
 
 `test:exxe` necesita `EXXE_API_URL`, `EXXE_USERNAME` y `EXXE_PASSWORD` en `.env`.
 
