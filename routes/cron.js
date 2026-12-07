@@ -3,6 +3,7 @@ import Fulfillment from '../models/Fulfillment.js';
 import Order from '../models/Order.js';
 import { syncInvoiceForOrder, syncOrderFromShopify } from '../services/orderSync.js';
 import { runTrackingSync } from '../services/trackingSync.js';
+import { runExxeGuidesSync } from '../services/exxeGuides.js';
 import { dispatchPending } from '../services/notifications.js';
 
 const router = Router();
@@ -214,6 +215,23 @@ router.get('/tracking-sync', async (req, res) => {
         return res.json({ success: true, ...result, notifications });
     } catch (error) {
         console.error('Error en GET /api/cron/tracking-sync:', error.message);
+        return res.status(500).json({ success: false, message: error.message });
+    }
+});
+
+// ─── GET /api/cron/exxe-guides?limit=N ────────────────────────────────────────
+// Busca órdenes con tag exxe-logistica, facturadas y sin guía; consulta Exxe por factura y crea el fulfillment en Shopify con la guía.
+router.get('/exxe-guides', async (req, res) => {
+    const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 40, 1), 200);
+    const budgetMs = Number(process.env.CRON_TIME_BUDGET_MS) || 25000;
+
+    try {
+        const startedAt = Date.now();
+        const result = await runExxeGuidesSync({ budgetMs, limit });
+        const notifications = await dispatchWithRemaining(budgetMs, startedAt);
+        return res.json({ success: true, ...result, notifications });
+    } catch (error) {
+        console.error('Error en GET /api/cron/exxe-guides:', error.message);
         return res.status(500).json({ success: false, message: error.message });
     }
 });
