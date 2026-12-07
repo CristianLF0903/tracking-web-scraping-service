@@ -9,11 +9,12 @@ import { consultarGuiaVeloenvios } from './veloenvios.js';
 import { consultarGuiaTransprensa } from './transprensa.js';
 import { consultarGuiaHaceb } from './haceb.js';
 import { consultarGuiaMabe } from './mabe.js';
+import { consultarGuiaInterRapidisimo } from './interrapidisimo.js';
 import { getCarrierDictionary, resolveCarrierFromUrl, carrierKey as normalizeKey } from '../lib/carriers.js';
 
 export const TRANSPORTADORAS_VALIDAS = [
     'servientrega', 'aldia', 'solexapp', 'coordinadora', 'envia',
-    'rapidoochoa', 'tcc', 'veloenvios', 'transprensa', 'haceb', 'mabe'
+    'rapidoochoa', 'tcc', 'veloenvios', 'transprensa', 'haceb', 'mabe', 'interrapidisimo'
 ];
 
 // ─── Helper: despachar consulta según transportadora ──────────────────────────
@@ -30,6 +31,7 @@ export async function consultarPorTransportadora(guia, transportadora) {
         case 'transprensa':  return consultarGuiaTransprensa(guia);
         case 'haceb':        return consultarGuiaHaceb(guia);
         case 'mabe':         return consultarGuiaMabe(guia);
+        case 'interrapidisimo': return consultarGuiaInterRapidisimo(guia);
         default:             return null;
     }
 }
@@ -37,7 +39,7 @@ export async function consultarPorTransportadora(guia, transportadora) {
 // ─── Grupos de transportadoras (HTTP puro vs. navegador headless) ─────────────
 export const HTTP_CARRIERS = new Set(['servientrega', 'envia', 'aldia', 'solexapp']);
 export const BROWSER_CARRIERS = new Set([
-    'coordinadora', 'tcc', 'rapidoochoa', 'veloenvios', 'haceb', 'mabe', 'transprensa'
+    'coordinadora', 'tcc', 'rapidoochoa', 'veloenvios', 'haceb', 'mabe', 'transprensa', 'interrapidisimo'
 ]);
 
 // [palabra clave normalizada, clave de transportadora]
@@ -55,6 +57,8 @@ const CARRIER_KEYWORDS = [
     ['aldia', 'aldia'],
     ['mabe', 'mabe'],
     ['transprensa', 'transprensa'],
+    // No se agrega 'inter': como subcadena chocaría con 'internacional', etc.
+    ['interrapidisimo', 'interrapidisimo'],
 ];
 
 function matchKeyword(normalized) {

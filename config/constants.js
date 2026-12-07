@@ -20,3 +20,5 @@ export const HACEB_URL_BASE =
 	'https://hacebcasamatriz.dispatchtrack.com/widget/xxpiFdBvxghm_NZ71oqt2Q'
 export const MABE_URL_BASE =
 	'https://eorders.mabempresa.com/EOrders/Views/Procesos/SeguimientoPedidoFiltros.aspx'
+export const INTERRAPIDISIMO_URL_BASE =
+	'https://siguetuenvio.interrapidisimo.com/'

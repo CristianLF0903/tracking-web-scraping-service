@@ -25,3 +25,6 @@ graphify-out/
 
 # Test artifacts
 test_output.json
+
+# Playwright MCP artifacts
+.playwright-mcp/
