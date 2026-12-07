@@ -1,5 +1,6 @@
 import { test as testAldia } from './test_aldia.js';
 import { testExxe } from './test_exxe.js';
+import { testInterrapidisimo } from './test_interrapidisimo.js';
 import { test as testCoordinadora } from './test_coordinadora.js';
 import { testBatch } from './test_batch.js';
 
@@ -28,6 +29,14 @@ async function runAllTests() {
         console.log('✔ Exxe Tests Completed\n');
     } catch (error) {
         console.error('✘ Exxe Tests Failed:', error);
+    }
+
+    try {
+        console.log('--- Running Interrapidisimo Tests ---');
+        await testInterrapidisimo();
+        console.log('✔ Interrapidisimo Tests Completed\n');
+    } catch (error) {
+        console.error('✘ Interrapidisimo Tests Failed:', error);
     }
 
     try {

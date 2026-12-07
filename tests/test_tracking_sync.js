@@ -22,7 +22,8 @@ function testResolveCarrierKey() {
     assert.equal(resolveCarrierKey('Servientrega', ''), 'servientrega');
     assert.equal(resolveCarrierKey('Envía', ''), 'envia');
     assert.equal(resolveCarrierKey('Rápido Ochoa', ''), 'rapidoochoa');
-    assert.equal(resolveCarrierKey('Inter Rapidísimo', ''), null);
+    assert.equal(resolveCarrierKey('Inter Rapidísimo', ''), 'interrapidisimo');
+    assert.equal(carrierGroup('interrapidisimo'), 'browser');
     assert.equal(resolveCarrierKey('', 'https://www.coordinadora.com/rastrear/?guia=1'), 'coordinadora');
     assert.equal(carrierGroup('envia'), 'http');
     assert.equal(carrierGroup('tcc'), 'browser');
