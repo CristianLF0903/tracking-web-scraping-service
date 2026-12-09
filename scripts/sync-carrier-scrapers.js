@@ -1,5 +1,5 @@
 /**
- * Sincroniza Carrier.scraperKey con DEFAULT_CARRIERS (solo scraperKey) y
+ * Sincroniza Carrier.scraperKey y Carrier.name con DEFAULT_CARRIERS y
  * reclasifica los Fulfillments activos de las transportadoras cambiadas.
  *
  * Uso:
@@ -36,6 +36,7 @@ async function run() {
 
     await connectDB();
     let changed = 0;
+    let renamed = 0;
     let reset = 0;
 
     for (const def of DEFAULT_CARRIERS) {
@@ -46,6 +47,12 @@ async function run() {
         }
         const actual = doc.scraperKey || null;
         const nuevo = def.scraperKey || null;
+        const nameChanged = doc.name !== def.name;
+        if (nameChanged) {
+            console.log(`[name] ${def.key}: ${doc.name} -> ${def.name}`);
+            renamed++;
+            if (!dryRun) await Carrier.updateOne({ _id: doc._id }, { $set: { name: def.name } });
+        }
         if (actual === nuevo) continue;
 
         console.log(`[scraperKey] ${def.name} (${def.key}): ${actual} -> ${nuevo}`);
@@ -54,10 +61,17 @@ async function run() {
         // Fulfillments activos "sin scraper" de esta transportadora: se reclasifican en el próximo tracking-sync.
         const filtro = {
             status: { $ne: 'Entregado' },
-            trackingGroup: 'none',
             $or: [
-                { trackingCompany: nameRegex(def.name) },
-                { trackingUrl: new RegExp(escapeRegex(def.domain), 'i') },
+                // Sin scraper de esta transportadora
+                {
+                    trackingGroup: 'none',
+                    $or: [
+                        { trackingCompany: nameRegex(def.name) },
+                        { trackingUrl: new RegExp(escapeRegex(def.domain), 'i') },
+                    ],
+                },
+                // Clasificados con la clave anterior (ej. 'solexapp' -> 'exxe')
+                ...(actual ? [{ trackingCarrierKey: actual }] : []),
             ],
         };
         const count = await Fulfillment.countDocuments(filtro);
@@ -70,7 +84,7 @@ async function run() {
         }
     }
 
-    console.log(`Transportadoras cambiadas: ${changed}. Fulfillments reclasificados: ${reset}.`);
+    console.log(`Nombres cambiados: ${renamed}. Transportadoras cambiadas: ${changed}. Fulfillments reclasificados: ${reset}.`);
     if (dryRun) console.log('Dry-run: sin escrituras.');
 
     await mongoose.disconnect();
