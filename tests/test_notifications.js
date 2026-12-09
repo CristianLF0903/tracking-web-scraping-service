@@ -39,7 +39,7 @@ async function testDisabled() {
     }
 }
 
-function fakeDeps({ sendImpl, fulfillment = { trackingNumber: 'ABC' }, attempts = 1 }) {
+function fakeDeps({ sendImpl, fulfillment = { trackingNumber: 'ABC', trackingCompany: 'Servientrega' }, attempts = 1 }) {
     const updates = [];
     const doc = { _id: 'n1', trigger: 'shipped', orderId: 'o1', fulfillmentId: 'f1', dedupeKey: 'shipped:f1', attempts };
     const lean = (v) => ({ lean: async () => v });
@@ -64,7 +64,7 @@ async function testDispatchPolicies() {
     try {
         // Sin trackingNumber: skip, nunca envía
         let called = false;
-        let f = fakeDeps({ sendImpl: async () => { called = true; return {}; }, fulfillment: { trackingNumber: '' } });
+        let f = fakeDeps({ sendImpl: async () => { called = true; return {}; }, fulfillment: { trackingNumber: '', trackingCompany: 'Servientrega' } });
         let r = await dispatchByKey('shipped:f1', {}, f.deps);
         assert.equal(r.outcome, 'skipped');
         assert.equal(called, false);

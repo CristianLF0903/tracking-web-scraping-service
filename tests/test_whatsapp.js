@@ -44,6 +44,7 @@ await test('payload exacto pedido_enviado', () => {
         customer_name: 'Ana Pérez',
         order_name: '1234',
         tracking_number: 'ABC123',
+        company: 'Servientrega',
         tracking_url: 'https://x.co/t',
     };
     const payload = buildTemplatePayload({ to: '3001234567', tpl: DEFAULT_TEMPLATES.shipped, values });
@@ -61,6 +62,7 @@ await test('payload exacto pedido_enviado', () => {
                         { type: 'text', text: 'Ana Pérez', parameter_name: 'customer_name' },
                         { type: 'text', text: '1234', parameter_name: 'order_name' },
                         { type: 'text', text: 'ABC123', parameter_name: 'tracking_number' },
+                        { type: 'text', text: 'Servientrega', parameter_name: 'company' },
                         { type: 'text', text: 'https://x.co/t', parameter_name: 'tracking_url' },
                     ],
                 },
@@ -91,15 +93,19 @@ await test('payload conserva params vacios', () => {
     const p = buildTemplatePayload({
         to: '3001234567',
         tpl: DEFAULT_TEMPLATES.shipped,
-        values: { customer_name: 'A', order_name: '1', tracking_number: '', tracking_url: 'u' },
+        values: { customer_name: 'A', order_name: '1', tracking_number: '', company: 'C', tracking_url: 'u' },
     });
-    assert.equal(p.template.components[0].parameters.length, 4);
+    assert.equal(p.template.components[0].parameters.length, 5);
 });
 
 await test('missingParams', () => {
-    const v = buildValues(order, { trackingNumber: '' });
+    const v = buildValues(order, { trackingNumber: '', trackingCompany: 'Servientrega' });
     assert.deepEqual(missingParams(DEFAULT_TEMPLATES.shipped, v), ['tracking_number']);
-    assert.deepEqual(missingParams(DEFAULT_TEMPLATES.shipped, buildValues(order, fulfillment)), []);
+    assert.deepEqual(
+        missingParams(DEFAULT_TEMPLATES.shipped, buildValues(order, { ...fulfillment, trackingCompany: 'Servientrega' })),
+        []
+    );
+    assert.deepEqual(missingParams(DEFAULT_TEMPLATES.shipped, buildValues(order, fulfillment)), ['company']);
     const nv = buildValues(order, { trackingNumber: 'ABC123' });
     assert.deepEqual(missingParams(DEFAULT_TEMPLATES.novelty, nv), ['company']);
     assert.deepEqual(missingParams(DEFAULT_TEMPLATES.novelty, buildValues(order, null)), ['tracking_number', 'company']);
