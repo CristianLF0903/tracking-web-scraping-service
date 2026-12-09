@@ -28,6 +28,9 @@ function testResolveCarrierKey() {
     assert.equal(carrierGroup('envia'), 'http');
     assert.equal(carrierGroup('tcc'), 'browser');
     assert.equal(carrierGroup('x'), null);
+    // Aldía deshabilitada (captcha Turnstile): sin grupo, no se consulta, pero la clave se resuelve
+    assert.equal(carrierGroup('aldia'), null);
+    assert.equal(resolveCarrierKey('Aldía', ''), 'aldia');
 }
 
 function testBrowserLaunchError() {
@@ -48,6 +51,8 @@ async function testUnsupportedOnVercel() {
     assert.equal(isUnsupportedOnVercel('interrapidisimo', vercel), true);
     assert.equal(isUnsupportedOnVercel('coordinadora', vercel), false);
     assert.equal(isUnsupportedOnVercel('interrapidisimo', {}), false);
+    // Aldía deshabilitada en todos los entornos
+    assert.equal(await consultarPorTransportadora('123', 'aldia'), null);
     const prev = process.env.VERCEL;
     process.env.VERCEL = '1';
     try {
