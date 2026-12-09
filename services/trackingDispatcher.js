@@ -13,9 +13,14 @@ import { consultarGuiaInterRapidisimo } from './interrapidisimo.js';
 import { getCarrierDictionary, resolveCarrierFromUrl, carrierKey as normalizeKey } from '../lib/carriers.js';
 
 export const TRANSPORTADORAS_VALIDAS = [
-    'servientrega', 'aldia', 'solexapp', 'coordinadora', 'envia',
+    'servientrega', 'aldia', 'exxe', 'coordinadora', 'envia',
     'rapidoochoa', 'tcc', 'veloenvios', 'transprensa', 'haceb', 'mabe', 'interrapidisimo'
 ];
+
+// Claves legadas aceptadas por la API externa -> clave vigente.
+export const CARRIER_ALIASES = { solexapp: 'exxe' };
+
+export const aliasTransportadora = (t) => CARRIER_ALIASES[t] || t;
 
 // Transportadoras que no funcionan en Vercel: transprensa necesita Camoufox y el
 // ALTCHA de Inter Rapidísimo rechaza las IP de Vercel (403 "Denied by access rules").
@@ -31,13 +36,14 @@ export const DISABLED_CARRIERS = new Set(['aldia']);
 
 // ─── Helper: despachar consulta según transportadora ──────────────────────────
 export async function consultarPorTransportadora(guia, transportadora) {
+    transportadora = aliasTransportadora(transportadora);
     // Evita lanzar el navegador (y esperar el timeout) en Vercel
     if (isUnsupportedOnVercel(transportadora)) return null;
     if (DISABLED_CARRIERS.has(transportadora)) return null;
     switch (transportadora) {
         case 'servientrega': return consultarGuia(guia);
         case 'aldia':        return consultarGuiaAldia(guia);
-        case 'solexapp':     return consultarGuiaExxe(guia);
+        case 'exxe':         return consultarGuiaExxe(guia);
         case 'coordinadora': return consultarGuiaCoordinadora(guia);
         case 'envia':        return consultarGuiaEnvia(guia);
         case 'rapidoochoa':  return consultarGuiaRapidoOchoa(guia);
@@ -52,7 +58,7 @@ export async function consultarPorTransportadora(guia, transportadora) {
 }
 
 // ─── Grupos de transportadoras (HTTP puro vs. navegador headless) ─────────────
-export const HTTP_CARRIERS = new Set(['servientrega', 'envia', 'aldia', 'solexapp']);
+export const HTTP_CARRIERS = new Set(['servientrega', 'envia', 'aldia', 'exxe']);
 export const BROWSER_CARRIERS = new Set([
     'coordinadora', 'tcc', 'rapidoochoa', 'veloenvios', 'haceb', 'mabe', 'transprensa', 'interrapidisimo'
 ]);
@@ -62,9 +68,9 @@ const CARRIER_KEYWORDS = [
     ['coordinadora', 'coordinadora'],
     ['servientrega', 'servientrega'],
     ['envia', 'envia'],
-    ['solexapp', 'solexapp'],
-    ['solex', 'solexapp'],
-    ['exxe', 'solexapp'],
+    ['exxe', 'exxe'],
+    ['solexapp', 'exxe'],
+    ['solex', 'exxe'],
     ['rapidoochoa', 'rapidoochoa'],
     ['veloenvios', 'veloenvios'],
     ['tcc', 'tcc'],

@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { TRANSPORTADORAS_VALIDAS, consultarPorTransportadora } from '../services/trackingDispatcher.js';
+import { TRANSPORTADORAS_VALIDAS, consultarPorTransportadora, aliasTransportadora } from '../services/trackingDispatcher.js';
 
 const router = Router();
 
@@ -52,7 +52,7 @@ router.post('/batch', async (req, res) => {
             };
         }
 
-        const transportadoraNormalizada = String(transportadora).toLowerCase().trim();
+        const transportadoraNormalizada = aliasTransportadora(String(transportadora).toLowerCase().trim());
 
         if (!TRANSPORTADORAS_VALIDAS.includes(transportadoraNormalizada)) {
             return {
@@ -107,7 +107,8 @@ router.post('/batch', async (req, res) => {
 // ─── GET /api/tracking/:guia/:transportadora ─────────────────────────────────
 // Consulta una sola guía específica.
 router.get('/:guia/:transportadora', async (req, res) => {
-    const { guia, transportadora } = req.params;
+    const { guia } = req.params;
+    const transportadora = aliasTransportadora(String(req.params.transportadora).toLowerCase().trim());
 
     if (!TRANSPORTADORAS_VALIDAS.includes(transportadora)) {
         return res.status(400).json({
