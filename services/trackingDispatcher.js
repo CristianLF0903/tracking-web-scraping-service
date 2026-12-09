@@ -25,10 +25,15 @@ export function isUnsupportedOnVercel(key, env = process.env) {
     return env.VERCEL === '1' && UNSUPPORTED_ON_VERCEL.has(key);
 }
 
+// Transportadoras deshabilitadas en todos los entornos. Aldía exige captcha
+// (Cloudflare Turnstile) en su API de rastreo; pendiente API oficial.
+export const DISABLED_CARRIERS = new Set(['aldia']);
+
 // ─── Helper: despachar consulta según transportadora ──────────────────────────
 export async function consultarPorTransportadora(guia, transportadora) {
     // Evita lanzar el navegador (y esperar el timeout) en Vercel
     if (isUnsupportedOnVercel(transportadora)) return null;
+    if (DISABLED_CARRIERS.has(transportadora)) return null;
     switch (transportadora) {
         case 'servientrega': return consultarGuia(guia);
         case 'aldia':        return consultarGuiaAldia(guia);
@@ -113,6 +118,7 @@ export async function resolveScraperKey(trackingCompany, trackingUrl) {
 }
 
 export function carrierGroup(key) {
+    if (DISABLED_CARRIERS.has(key)) return null;
     if (HTTP_CARRIERS.has(key)) return 'http';
     if (BROWSER_CARRIERS.has(key)) return 'browser';
     return null;
