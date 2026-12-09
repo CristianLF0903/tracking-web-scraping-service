@@ -21,7 +21,7 @@ export async function testCarriers() {
     assert.equal(domainKey(''), '');
 
     assert.equal(lookupByKey(DEFAULT_CARRIERS, 'tracking.coordinadora').name, 'Coordinadora');
-    assert.equal(lookupByKey(DEFAULT_CARRIERS, 'solexapp.exxe').name, 'Solexapp');
+    assert.equal(lookupByKey(DEFAULT_CARRIERS, 'solexapp.exxe').name, 'Exxe');
     assert.equal(lookupByKey(DEFAULT_CARRIERS, 'desconocida'), null);
 
     // Sin BD conectada: usa DEFAULT_CARRIERS sin colgarse.
