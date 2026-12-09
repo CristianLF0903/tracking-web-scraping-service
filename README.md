@@ -173,7 +173,7 @@ Respuesta:
 | Transportadora | Método | Clave |
 |---|---|---|
 | Servientrega | API REST | `servientrega` |
-| Aldía Logística | Scraping (axios) | `aldia` |
+| Aldía Logística (deshabilitada) | Scraping (axios) | `aldia` |
 | Solex App (Exxe Logística) | API REST (axios) | `solexapp` |
 | Coordinadora | Scraping (puppeteer) | `coordinadora` |
 | Envia.co | Scraping (puppeteer) | `envia` |
@@ -203,6 +203,8 @@ Inter Rapidísimo (`services/interrapidisimo.js`, grupo `browser`) abre `https:/
 | devolución, novedad, no pudimos, intento | `Novedad` |
 
 En Vercel se omite (`unsupported_on_vercel`) porque el ALTCHA de Inter rechaza las IP de Vercel; desde Colombia funciona. La API corporativa de Inter Rapidísimo está pendiente.
+
+Aldía está deshabilitada temporalmente (captcha Cloudflare Turnstile en su API de rastreo), pendiente API oficial. `DISABLED_CARRIERS` en `services/trackingDispatcher.js`: no se consulta en ningún entorno, `carrierGroup` devuelve `null` y las guías quedan con `trackingGroup` `none`.
 
 Camoufox no está disponible en Vercel; ahí se usa Playwright Firefox como respaldo.
 
