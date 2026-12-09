@@ -174,7 +174,7 @@ Respuesta:
 |---|---|---|
 | Servientrega | API REST | `servientrega` |
 | Aldía Logística (deshabilitada) | Scraping (axios) | `aldia` |
-| Solex App (Exxe Logística) | API REST (axios) | `solexapp` |
+| Exxe Logística | API REST (axios) | `exxe` (alias legado `solexapp`) |
 | Coordinadora | Scraping (puppeteer) | `coordinadora` |
 | Envia.co | Scraping (puppeteer) | `envia` |
 | Inter Rapidísimo | Scraping (puppeteer) | `interrapidisimo` |
