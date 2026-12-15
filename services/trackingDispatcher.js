@@ -22,9 +22,9 @@ export const CARRIER_ALIASES = { solexapp: 'exxe' };
 
 export const aliasTransportadora = (t) => CARRIER_ALIASES[t] || t;
 
-// Transportadoras que no funcionan en Vercel: transprensa necesita Camoufox y el
-// ALTCHA de Inter Rapidísimo rechaza las IP de Vercel (403 "Denied by access rules").
-export const UNSUPPORTED_ON_VERCEL = new Set(['transprensa', 'interrapidisimo']);
+// Transportadoras que no funcionan en Vercel: solo transprensa (necesita Camoufox).
+// Inter Rapidísimo se consulta vía 17track (su ALTCHA rechaza las IP de Vercel).
+export const UNSUPPORTED_ON_VERCEL = new Set(['transprensa']);
 
 export function isUnsupportedOnVercel(key, env = process.env) {
     return env.VERCEL === '1' && UNSUPPORTED_ON_VERCEL.has(key);
@@ -52,7 +52,7 @@ export async function consultarPorTransportadora(guia, transportadora, opts = {}
         case 'transprensa':  return consultarGuiaTransprensa(guia);
         case 'haceb':        return consultarGuiaHaceb(guia);
         case 'mabe':         return consultarGuiaMabe(guia);
-        case 'interrapidisimo': return consultarGuiaInterRapidisimo(guia);
+        case 'interrapidisimo': return consultarGuiaInterRapidisimo(guia, opts);
         default:             return null;
     }
 }

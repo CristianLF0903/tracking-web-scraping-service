@@ -54,7 +54,7 @@ function testEventSources() {
 async function testUnsupportedOnVercel() {
     const vercel = { VERCEL: '1' };
     assert.equal(isUnsupportedOnVercel('transprensa', vercel), true);
-    assert.equal(isUnsupportedOnVercel('interrapidisimo', vercel), true);
+    assert.equal(isUnsupportedOnVercel('interrapidisimo', vercel), false);
     assert.equal(isUnsupportedOnVercel('coordinadora', vercel), false);
     assert.equal(isUnsupportedOnVercel('interrapidisimo', {}), false);
     // Aldía deshabilitada en todos los entornos
@@ -62,7 +62,7 @@ async function testUnsupportedOnVercel() {
     const prev = process.env.VERCEL;
     process.env.VERCEL = '1';
     try {
-        assert.equal(await consultarPorTransportadora('123', 'interrapidisimo'), null);
+        assert.equal(await consultarPorTransportadora('123', 'transprensa'), null);
     } finally {
         if (prev === undefined) delete process.env.VERCEL; else process.env.VERCEL = prev;
     }

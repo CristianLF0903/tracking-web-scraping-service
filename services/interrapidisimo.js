@@ -1,5 +1,8 @@
 import { getSharedBrowser } from '../utils/browser.js';
 import { INTERRAPIDISIMO_URL_BASE } from '../config/constants.js';
+import { consultarGuia17track } from './track17.js';
+
+export const INTER_17TRACK_CODE = 100491;
 
 // Quita tildes y pasa a minúsculas.
 function limpiar(texto) {
@@ -97,7 +100,7 @@ export function parseInterResult(guiaData, trackingData) {
     };
 }
 
-export async function consultarGuiaInterRapidisimo(guia) {
+export async function consultarGuiaInterDirecto(guia) {
     let context = null;
 
     try {
@@ -167,4 +170,11 @@ export async function consultarGuiaInterRapidisimo(guia) {
             await context.close().catch(() => {});
         }
     }
+}
+
+export async function consultarGuiaInterRapidisimo(guia, { env = process.env, directo = consultarGuiaInterDirecto, ...opts } = {}) {
+    const r = await consultarGuia17track(guia, { ...opts, carrierCode: INTER_17TRACK_CODE, tag: 'Inter', deadlineMs: 18000 });
+    if (r || env.VERCEL === '1') return r;
+    // Respaldo local: sitio oficial con ALTCHA (bloquea IPs de Vercel)
+    return directo(guia);
 }
