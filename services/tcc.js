@@ -115,6 +115,8 @@ export async function consultarGuiaTCC(guia, { timeoutMs, getBrowser = getShared
 
   let context = null;
   let timer = null;
+  let hashWatch = null;
+  let stopped = false;
 
   try {
     const browser = await getBrowser();
@@ -179,11 +181,33 @@ export async function consultarGuiaTCC(guia, { timeoutMs, getBrowser = getShared
     // un timeout de goto no descarta un resultado ya recibido; la carrera decide
     await page.goto(url, { waitUntil: "domcontentloaded", timeout: gotoTimeout }).catch((e) => { gotoError = e; });
 
+    // Cloudflare puede redirigir sin el hash (#nums=...): si pasó el challenge y la URL no lo trae, recargar una vez
+    let hashRetried = false;
+    const isChallenge = async () => {
+      const title = await page.title();
+      if (/just a moment|un momento|attention required/i.test(title)) return true;
+      if (page.url().includes("cf-chl")) return true;
+      return Boolean(await page.$("#challenge-form").catch(() => null));
+    };
+    hashWatch = setInterval(async () => {
+      try {
+        if (hashRetried || stopped || page.isClosed()) return;
+        if (await isChallenge()) return;
+        if (stopped) return;
+        hashRetried = true;
+        if (page.url().includes("nums=")) return;
+        const left = deadline - Date.now();
+        if (left > 2000) await page.goto(url, { waitUntil: "domcontentloaded", timeout: left - 1000 }).catch(() => {});
+      } catch {}
+    }, 1000);
+
     const timeout = new Promise((resolve) => {
       timer = setTimeout(() => resolve(null), Math.max(0, deadline - Date.now()));
     });
     const result = (await Promise.race([done, timeout])) ?? lastParsed;
     clearTimeout(timer);
+    stopped = true;
+    clearInterval(hashWatch);
 
     if (!result) {
       console.warn(
@@ -208,6 +232,8 @@ export async function consultarGuiaTCC(guia, { timeoutMs, getBrowser = getShared
     return null;
   } finally {
     if (timer) clearTimeout(timer);
+    stopped = true;
+    if (hashWatch) clearInterval(hashWatch);
     if (context) {
       await context.close().catch(() => {});
     }
