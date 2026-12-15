@@ -9,12 +9,13 @@ const TCC_DIAG_TIMEOUT_MS = 2000;
 const CHALLENGE_RE = /captcha|cf-chl|challenge|verify you are human|access denied|forbidden/i;
 
 // Recolecta datos de diagnóstico cuando no hay resultado; nunca lanza
-async function recolectarDiagnostico(page, { net, restapiSeen, lastStatus, gotoError }) {
+async function recolectarDiagnostico(page, { net, restapiSeen, lastStatus, gotoError, restapiLog = [] }) {
   const diag = {
     restapiSeen,
     lastStatus: lastStatus ?? null,
     gotoError: gotoError?.message ?? null,
-    net,
+    restapiLog,
+    net: net.slice(-8),
   };
   const step = async (key, fn) => {
     try { diag[key] = await fn(); } catch (e) { diag[key] = `err:${e?.message ?? e}`.slice(0, 80); }
@@ -27,7 +28,7 @@ async function recolectarDiagnostico(page, { net, restapiSeen, lastStatus, gotoE
       ? step("body", async () => String(await page.evaluate(() => document.body?.innerText ?? "")).slice(0, 200))
       : null,
     typeof page.evaluate === "function" ? step("webdriver", () => page.evaluate(() => navigator.webdriver)) : null,
-    typeof page.evaluate === "function" ? step("ua", () => page.evaluate(() => navigator.userAgent)) : null,
+    typeof page.evaluate === "function" ? step("ua", async () => String(await page.evaluate(() => navigator.userAgent)).slice(0, 60)) : null,
   ].filter(Boolean));
   return diag;
 }
@@ -131,6 +132,7 @@ export async function consultarGuiaTCC(guia, { timeoutMs, getBrowser = getShared
     // diagnóstico: últimas respuestas/fallos de 17track
     const net = [];
     let restapiSeen = 0;
+    const restapiLog = [];
     const pushNet = (m, s, rawUrl) => {
       try {
         const u = String(rawUrl).split(/[?#]/)[0].slice(0, 120);
@@ -153,9 +155,20 @@ export async function consultarGuiaTCC(guia, { timeoutMs, getBrowser = getShared
     });
 
     page.on("response", async (r) => {
-      if (!RESTAPI_RE.test(r.url()) || r.request().method() !== "POST") return;
+      if (!RESTAPI_RE.test(r.url())) return;
+      const method = r.request().method();
+      const entry = { status: typeof r.status === "function" ? r.status() : null, method, ok: false };
+      restapiLog.push(entry);
+      if (restapiLog.length > 3) restapiLog.shift();
+      if (method !== "POST") return;
       try {
-        const json = await r.json();
+        // el cuerpo se lee una sola vez como texto y luego se parsea
+        const text = typeof r.text === "function" ? await r.text() : JSON.stringify(await r.json());
+        entry.snippet = String(text).slice(0, 400);
+        const json = JSON.parse(text);
+        entry.ok = true;
+        entry.meta = json?.meta?.code ?? json?.meta;
+        entry.shipState = json?.shipments?.map?.((x) => x.state + ":" + x.code);
         lastStatus =
           json?.shipments?.[0]?.shipment?.latest_status?.status ??
           json?.shipments?.[0]?.code ??
@@ -172,7 +185,9 @@ export async function consultarGuiaTCC(guia, { timeoutMs, getBrowser = getShared
         // datos finales: resolver ya; si no, guardar y seguir escuchando
         if (s?.state === "Success") resolveDone(p);
         else lastParsed = p;
-      } catch {}
+      } catch (e) {
+        entry.err = String(e?.message ?? e).slice(0, 100);
+      }
     });
 
     const url = `https://t.17track.net/es#nums=${guia}&fc=${TCC_CARRIER_CODE}`;
@@ -217,8 +232,8 @@ export async function consultarGuiaTCC(guia, { timeoutMs, getBrowser = getShared
       try {
         let dt;
         const diag = await Promise.race([
-          recolectarDiagnostico(page, { net, restapiSeen, lastStatus, gotoError }),
-          new Promise((resolve) => { dt = setTimeout(() => resolve({ timeout: true, net }), TCC_DIAG_TIMEOUT_MS); }),
+          recolectarDiagnostico(page, { net, restapiSeen, lastStatus, gotoError, restapiLog }),
+          new Promise((resolve) => { dt = setTimeout(() => resolve({ timeout: true, net: net.slice(-8), restapiLog }), TCC_DIAG_TIMEOUT_MS); }),
         ]);
         clearTimeout(dt);
         console.warn(`[TCC] Diagnóstico ${guia}: ${JSON.stringify(diag)}`);
