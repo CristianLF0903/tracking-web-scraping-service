@@ -17,6 +17,7 @@ export const EVENT_SOURCES = [
     'cron_invoices',
     'cron_tracking',
     'cron_notifications',
+    'cron_exxe_guides',
     'scraper',
     'manual',
     'migration',

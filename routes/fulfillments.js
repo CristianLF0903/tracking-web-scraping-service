@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import Fulfillment from '../models/Fulfillment.js';
 import Order from '../models/Order.js';
+import { EVENT_SOURCES } from '../models/Event.js';
 import { updateFulfillmentStatus } from '../services/orderSync.js';
 
 const router = Router();
@@ -85,7 +86,8 @@ router.patch('/:fulfillmentId/status', async (req, res) => {
             status,
             lastCarrierUpdateAt,
             estadoOriginal,
-            source: source || 'scraper',
+            // Sin source -> 'scraper'; source desconocido -> 'manual' (evita error de enum).
+            source: !source ? 'scraper' : EVENT_SOURCES.includes(source) ? source : 'manual',
             metadata: metadata || {},
         });
 
