@@ -35,7 +35,7 @@ export function isUnsupportedOnVercel(key, env = process.env) {
 export const DISABLED_CARRIERS = new Set(['aldia']);
 
 // ─── Helper: despachar consulta según transportadora ──────────────────────────
-export async function consultarPorTransportadora(guia, transportadora) {
+export async function consultarPorTransportadora(guia, transportadora, opts = {}) {
     transportadora = aliasTransportadora(transportadora);
     // Evita lanzar el navegador (y esperar el timeout) en Vercel
     if (isUnsupportedOnVercel(transportadora)) return null;
@@ -47,7 +47,7 @@ export async function consultarPorTransportadora(guia, transportadora) {
         case 'coordinadora': return consultarGuiaCoordinadora(guia);
         case 'envia':        return consultarGuiaEnvia(guia);
         case 'rapidoochoa':  return consultarGuiaRapidoOchoa(guia);
-        case 'tcc':          return consultarGuiaTCC(guia);
+        case 'tcc':          return consultarGuiaTCC(guia, opts);
         case 'veloenvios':   return consultarGuiaVeloenvios(guia);
         case 'transprensa':  return consultarGuiaTransprensa(guia);
         case 'haceb':        return consultarGuiaHaceb(guia);

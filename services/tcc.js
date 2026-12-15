@@ -1,112 +1,153 @@
 import { getSharedBrowser } from "../utils/browser.js";
-import { TCC_URL_BASE } from "../config/constants.js";
+
+const TCC_CARRIER_CODE = 101181;
+const TCC_DEADLINE_MS = 14000; // desde goto hasta resultado; < timeout por ítem
+const TCC_GOTO_TIMEOUT_MS = 10000;
+const RESTAPI_RE = /\/track\/restapi/;
 
 /**
  * Normaliza los estados de TCC desde 17track.net
  */
-function normalizarEstadoTCC(estado) {
-  const e = (estado || '').toLowerCase().trim();
+export function normalizarEstadoTCC(texto) {
+  const e = (texto || "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .trim();
 
-  if (e.includes("novedad") || e.includes("devoluc") || e.includes("devuelt") || e.includes("incidenci") || e.includes("retenid") || e.includes("cancelad") || e.includes("fallid")) {
+  if (/no entregad|novedad|devoluc|devuelt|incidenci|retenid|cancelad|fallid|siniestr/.test(e)) {
     return "Novedad";
   }
-
-  if (e.includes("entregado")) {
-    return "Entregado";
-  }
-
-  if (e.includes("recogid") || e.includes("programado")) {
-    return "Enviado";
-  }
-
+  if (/entregad/.test(e)) return "Entregado";
+  if (/no despachad|pendiente de despacho|programad|recogid/.test(e)) return "Enviado";
+  if (!e) return null;
   return "En camino";
+}
+
+// NotFound -> null; Delivered/DeliveryFailure/Exception -> enum; texto Novedad/Enviado sobrescribe;
+// enum conocido -> enum; Expired, undefined y desconocidos -> null
+export const STATUS_17TRACK = {
+  InfoReceived: "Enviado",
+  InTransit: "En camino",
+  OutForDelivery: "En camino",
+  AvailableForPickup: "En camino",
+  Delivered: "Entregado",
+  DeliveryFailure: "Novedad",
+  Exception: "Novedad",
+};
+
+export function mapStatus17track(status, description) {
+  if (status === "NotFound") return null;
+  if (["Delivered", "DeliveryFailure", "Exception"].includes(status)) {
+    return STATUS_17TRACK[status];
+  }
+  const t = normalizarEstadoTCC(description);
+  // el texto nunca produce 'Entregado': solo status === 'Delivered'
+  if (["Novedad", "Enviado"].includes(t)) return t;
+  const fromEnum = STATUS_17TRACK[status];
+  if (fromEnum) return fromEnum;
+  // status fuera del enum (Expired, undefined, desconocido): solo Novedad/Enviado ya retornaron arriba
+  return null;
+}
+
+export function parse17trackResponse(json, guia) {
+  const s =
+    json?.shipments?.find((x) => String(x.number) === String(guia)) ??
+    json?.shipments?.[0];
+  if (!s || s.code !== 200 || !s.shipment) return null;
+  const sh = s.shipment;
+  const ev = sh.latest_event ?? sh.tracking?.providers?.[0]?.events?.[0] ?? null;
+  const estadoActual = mapStatus17track(sh.latest_status?.status, ev?.description);
+  if (!estadoActual) return null;
+  const fechaActualizacion = ev?.time_iso || ev?.time_utc || null;
+  return {
+    estadoActual,
+    estadoOriginal: ev?.description?.trim() || sh.latest_status?.status || "",
+    fechaActualizacion,
+    fechaEnvio: null,
+    fechaEntrega: estadoActual === "Entregado" ? fechaActualizacion : null,
+  };
 }
 
 /**
  * Consulta el tracking de TCC a través de 17track.net
+ * Intercepta la respuesta XHR /track/restapi en vez de leer el DOM.
  * @param {string} guia - Número de guía de TCC
+ * @param {object} [opts]
+ * @param {number} [opts.timeoutMs] - presupuesto total del ítem (se reserva 1500ms de margen)
+ * @param {Function} [opts.getBrowser] - inyección del navegador (tests)
+ * @returns {Promise<object|null>} null si falla (nunca lanza)
  */
-export async function consultarGuiaTCC(guia) {
+export async function consultarGuiaTCC(guia, { timeoutMs, getBrowser = getSharedBrowser } = {}) {
+  const startedAt = Date.now();
+  const budget = Number.isFinite(timeoutMs) && timeoutMs > 0
+    ? Math.min(TCC_DEADLINE_MS, timeoutMs - 1500)
+    : TCC_DEADLINE_MS;
+  if (budget <= 0) return null;
+  const deadline = startedAt + budget;
+
   let context = null;
+  let timer = null;
 
   try {
-    // Usar la utilidad estándar con Stealth
-    const browser = await getSharedBrowser();
+    const browser = await getBrowser();
     context = await browser.createBrowserContext();
     const page = await context.newPage();
-    await page.setViewport({ width: 1920, height: 1080 });
 
-    // Navegar directamente a la página de rastreo de la guía
-    const directUrl = `https://t.17track.net/es#nums=${guia}&fc=101181`;
-    console.log(`[TCC] Navegando a: ${directUrl}`);
-    
-    await page.goto(directUrl, {
-      waitUntil: "networkidle2",
-      timeout: 60000,
+    let lastStatus = null;
+    let lastParsed = null;
+    let resolveDone;
+    const done = new Promise((resolve) => { resolveDone = resolve; });
+
+    page.on("response", async (r) => {
+      if (!RESTAPI_RE.test(r.url()) || r.request().method() !== "POST") return;
+      try {
+        const json = await r.json();
+        lastStatus =
+          json?.shipments?.[0]?.shipment?.latest_status?.status ??
+          json?.shipments?.[0]?.code ??
+          lastStatus;
+        const p = parse17trackResponse(json, guia);
+        const s =
+          json?.shipments?.find((x) => String(x.number) === String(guia)) ??
+          json?.shipments?.[0];
+        if (!p) {
+          // respuesta final sin mapeo (ej. NotFound): salir ya; si no, seguir escuchando (17track vuelve a consultar)
+          if (s?.state === "Success") resolveDone(null);
+          return;
+        }
+        // datos finales: resolver ya; si no, guardar y seguir escuchando
+        if (s?.state === "Success") resolveDone(p);
+        else lastParsed = p;
+      } catch {}
     });
 
-    // 1. Cerrar el tooltip inicial si aparece
-    try {
-      const tooltipCloseSelector = "button.tooltip__close";
-      await page.waitForSelector(tooltipCloseSelector, { timeout: 10000 });
-      await page.click(tooltipCloseSelector);
-      console.log("[TCC] Tooltip cerrado");
-    } catch (e) {
-      console.log("[TCC] No se encontró tooltip o ya estaba cerrado");
-    }
+    const url = `https://t.17track.net/es#nums=${guia}&fc=${TCC_CARRIER_CODE}`;
+    let gotoError = null;
+    const gotoTimeout = Math.max(1000, Math.min(TCC_GOTO_TIMEOUT_MS, deadline - Date.now()));
+    // un timeout de goto no descarta un resultado ya recibido; la carrera decide
+    await page.goto(url, { waitUntil: "domcontentloaded", timeout: gotoTimeout }).catch((e) => { gotoError = e; });
 
-    // 2. Esperar a que los resultados se carguen y aparezcan
-    // El selector proporcionado por el usuario para el bloque de estado
-    const resultBlockSelector = ".flex-1.min-w-0.px-2.cursor-pointer.text-sm.text-zinc-900";
-    
-    // 17track puede tardar un poco en procesar, aumentamos el timeout
-    await page.waitForSelector(resultBlockSelector, { timeout: 45000 });
+    const timeout = new Promise((resolve) => {
+      timer = setTimeout(() => resolve(null), Math.max(0, deadline - Date.now()));
+    });
+    const result = (await Promise.race([done, timeout])) ?? lastParsed;
+    clearTimeout(timer);
 
-    // Espera adicional de seguridad para asegurar que el contenido se renderice completamente
-    await new Promise((resolve) => setTimeout(resolve, 2000));
-
-    // 4. Extraer el estado y la fecha del primer elemento (más reciente)
-    const trackingData = await page.evaluate((selector) => {
-      const clean = (txt) => (txt ? txt.trim().replace(/\s+/g, " ") : null);
-      
-      const resultBlock = document.querySelector(selector);
-      if (!resultBlock) return null;
-
-      // Según el HTML: <div>fecha</div> y luego <div><span>estado</span></div>
-      const dateElement = resultBlock.querySelector("div:first-child");
-      const statusElement = resultBlock.querySelector("span.flex-1");
-
-      return {
-        fecha: dateElement ? clean(dateElement.textContent) : null,
-        estado: statusElement ? clean(statusElement.textContent) : null,
-      };
-    }, resultBlockSelector);
-
-    if (trackingData && trackingData.estado) {
-      console.log("[TCC Debug] Datos extraídos:", trackingData);
-      const estadoNormalizado = normalizarEstadoTCC(trackingData.estado);
-      
-      // Esperar un poco para que el usuario vea el resultado en el navegador
-      await new Promise(resolve => setTimeout(resolve, 10000));
-
-      return {
-        estadoActual: estadoNormalizado,
-        estadoOriginal: trackingData.estado,
-        fechaActualizacion: trackingData.fecha,
-        fechaEnvio: null,
-        fechaEntrega: estadoNormalizado === "Entregado" ? trackingData.fecha : null,
-      };
-    } else {
-      console.warn(`[TCC] No se encontró información de tracking para la guía ${guia}`);
-      await new Promise(resolve => setTimeout(resolve, 10000));
+    if (!result) {
+      console.warn(
+        `[TCC] Sin datos para la guía ${guia} (${lastStatus ?? "sin respuesta restapi"})` +
+          (gotoError ? ` goto: ${gotoError.message}` : "")
+      );
       return null;
     }
-
+    console.log(`[TCC] Guía ${guia}: ${result.estadoActual} (${result.estadoOriginal})`);
+    return result;
   } catch (error) {
     console.error(`[TCC] Error consultando guía ${guia} en 17track:`, error.message);
-    await new Promise(resolve => setTimeout(resolve, 10000));
     return null;
   } finally {
+    if (timer) clearTimeout(timer);
     if (context) {
       await context.close().catch(() => {});
     }
