@@ -17,6 +17,7 @@
 		"test:exxe": "node tests/test_exxe.js",
 		"test:inter": "node tests/test_interrapidisimo.js",
 		"test:tracking-sync": "node tests/test_tracking_sync.js",
+		"test:carrier-date": "node tests/test_carrier_date.js",
 		"test:whatsapp": "node tests/test_whatsapp.js",
 		"test:notifications": "node tests/test_notifications.js",
 		"test:shopify-auth": "node tests/test_shopify_auth.js",
