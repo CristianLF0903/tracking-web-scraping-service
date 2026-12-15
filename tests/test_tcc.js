@@ -85,8 +85,8 @@ function testTextNeverDelivered() {
 }
 
 // Fakes de navegador: emit(json) dispara los handlers 'response' registrados
-function fakeBrowser({ responses = [], gotoReject = false } = {}) {
-    const state = { closed: false, gotoCalled: false };
+function fakeBrowser({ responses = [], gotoReject = false, title = 'TCC 17TRACK', pageUrl = 'https://t.17track.net/es', pageClosed = false, challengeForm = false } = {}) {
+    const state = { closed: false, gotoCalled: false, gotoCount: 0 };
     let handler = null;
     const resp = (json) => ({
         url: () => 'https://t.17track.net/track/restapi',
@@ -97,9 +97,14 @@ function fakeBrowser({ responses = [], gotoReject = false } = {}) {
         on: (ev, cb) => { if (ev === 'response') handler = cb; },
         goto: async () => {
             state.gotoCalled = true;
+            state.gotoCount++;
             responses.forEach((j, i) => setTimeout(() => handler?.(resp(j)), 5 + i * 5));
             if (gotoReject) throw new Error('goto boom');
-        }
+        },
+        isClosed: () => pageClosed,
+        title: async () => title,
+        url: () => pageUrl,
+        $: async () => (challengeForm ? {} : null)
     };
     const context = { newPage: async () => page, close: async () => { state.closed = true; } };
     const browser = { createBrowserContext: async () => context };
@@ -167,8 +172,58 @@ async function testConsultarGuia() {
     assert.equal(f.state.closed, true, 'g: close');
 }
 
+async function testHashWatch() {
+    const G = '377980248';
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const base = 'https://t.17track.net/es';
+
+    // (a) sin nums= y título normal -> 1 reintento exacto (2 gotos)
+    let f = fakeBrowser({ pageUrl: base });
+    let r = await consultarGuiaTCC(G, { timeoutMs: 5000, getBrowser: f.getBrowser });
+    assert.equal(r, null);
+    assert.equal(f.state.gotoCount, 2, `hw a: ${f.state.gotoCount}`);
+    assert.equal(f.state.closed, true, 'hw a: close');
+
+    // (b) challenge por título -> sin reintento
+    f = fakeBrowser({ pageUrl: base, title: 'Just a moment...' });
+    r = await consultarGuiaTCC(G, { timeoutMs: 5000, getBrowser: f.getBrowser });
+    assert.equal(r, null);
+    assert.equal(f.state.gotoCount, 1, `hw b: ${f.state.gotoCount}`);
+
+    // (b2) challenge por #challenge-form -> sin reintento
+    f = fakeBrowser({ pageUrl: base, challengeForm: true });
+    await consultarGuiaTCC(G, { timeoutMs: 5000, getBrowser: f.getBrowser });
+    assert.equal(f.state.gotoCount, 1, `hw b2: ${f.state.gotoCount}`);
+
+    // (b3) challenge por url cf-chl -> sin reintento
+    f = fakeBrowser({ pageUrl: base + '?__cf_chl_tk=x&cf-chl=1' });
+    await consultarGuiaTCC(G, { timeoutMs: 5000, getBrowser: f.getBrowser });
+    assert.equal(f.state.gotoCount, 1, `hw b3: ${f.state.gotoCount}`);
+
+    // (c) url con nums= -> sin reintento
+    f = fakeBrowser({ pageUrl: `${base}#nums=${G}&fc=100247` });
+    r = await consultarGuiaTCC(G, { timeoutMs: 5000, getBrowser: f.getBrowser });
+    assert.equal(r, null);
+    assert.equal(f.state.gotoCount, 1, `hw c: ${f.state.gotoCount}`);
+
+    // (d) página cerrada -> sin reintento, sin throw
+    f = fakeBrowser({ pageUrl: base, pageClosed: true });
+    r = await consultarGuiaTCC(G, { timeoutMs: 5000, getBrowser: f.getBrowser });
+    assert.equal(r, null);
+    assert.equal(f.state.gotoCount, 1, `hw d: ${f.state.gotoCount}`);
+
+    // (e) resultado temprano -> sin goto tardío tras retornar
+    f = fakeBrowser({ pageUrl: base, responses: [transit()] });
+    r = await consultarGuiaTCC(G, { timeoutMs: 5000, getBrowser: f.getBrowser });
+    assert.equal(r?.estadoActual, 'En camino');
+    const before = f.state.gotoCount;
+    await sleep(1500);
+    assert.equal(f.state.gotoCount, before, `hw e: ${before} -> ${f.state.gotoCount}`);
+}
+
 testParseFixtures();
 testTextNeverDelivered();
+await testHashWatch();
 await testConsultarGuia();
 testParseNull();
 testFallbackEvent();
