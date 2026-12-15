@@ -102,7 +102,7 @@ Los previews de Vercel están protegidos: agrega el header o el parámetro `x-ve
 | GET | `/api/orders/:orderId/events` | Historial del pedido (`type`, `order=asc\|desc`) |
 | POST | `/api/orders/:orderId/sync` | Resincroniza el pedido desde Shopify |
 | GET | `/api/fulfillments` | Lista paginada (`limit` ≤ 500). Filtros: `status`, `trackingNumber` |
-| PATCH | `/api/fulfillments/:id/status` | Cambia el estado. Body: `status`, `lastCarrierUpdateAt`, `estadoOriginal`, `source`, `metadata`. Lo envía a Shopify y encola el WhatsApp |
+| PATCH | `/api/fulfillments/:id/status` | Cambia el estado. Body: `status`, `lastCarrierUpdateAt`, `estadoOriginal`, `source`, `metadata`. Lo envía a Shopify y encola el WhatsApp. `source` ausente se guarda como `scraper`; un valor fuera de `EVENT_SOURCES` (incluye `cron_exxe_guides`) se guarda como `manual` |
 
 ### Crons (Bearer CRON_SECRET, disparados por Shopify Flow)
 
@@ -199,7 +199,15 @@ Respuesta:
 | Haceb | Scraping (puppeteer) | `haceb` |
 | Mabe | Scraping (puppeteer) | `mabe` |
 
-Todas devuelven el mismo formato. Los estados se normalizan a `Preparando`, `Enviado`, `En camino`, `Novedad` o `Entregado`, y se conserva `estadoOriginal`.
+Todas devuelven el mismo formato. `fechaActualizacion` se normaliza a `lastCarrierUpdateAt` (columna "Últ. movimiento" del panel) con `parseCarrierDate` (`utils/carrierDate.js`):
+
+- `dd/mm/yyyy` (separadores `/`, `-` o `.`), con hora opcional `HH:mm[:ss]` y am/pm. Siempre día/mes, nunca mm/dd, en hora Colombia (`-05:00`).
+- ISO sin zona y `yyyy/mm/dd hh:mm AM/PM` (Coordinadora) también se leen como `-05:00`. Con zona explícita se respeta.
+- Otros formatos usan `new Date`. Si no se reconoce, queda `null` y se registra `[carrierDate] Fecha no reconocida`.
+
+Antes, `new Date('15/12/2026')` daba Invalid Date y `07/12/2026` se leía como 12-jul. Los valores ya guardados con día/mes invertidos se corrigen con `pnpm repair:dates` (ver Migración y seeds).
+
+Los estados se normalizan a `Preparando`, `Enviado`, `En camino`, `Novedad` o `Entregado`, y se conserva `estadoOriginal`.
 
 El nombre de la transportadora se normaliza al guardarlo: si coincide con el nombre o la clave de la colección `carriers` (sin tildes ni mayúsculas) se usa el nombre del diccionario; si no, se pasa a Title Case. Para corregir guías ya guardadas usa `pnpm normalize:carriers`: por defecto solo lista los cambios (dry-run) y con `--apply` los escribe.
 
@@ -362,12 +370,16 @@ pnpm seed:carriers
 pnpm seed:whatsapp
 pnpm normalize:carriers            # dry-run; agrega --apply para escribir
 pnpm sync:carriers --dry-run       # solo reporta; sin --dry-run aplica
+pnpm repair:dates --dry-run        # primero revisa; sin --dry-run escribe
+pnpm repair:dates --carriers=envia,servientrega,haceb
 node scripts/migrate-billing.js --file=ruta/pedidos_online.tsv --channel=pedidos_online
 node scripts/migrate-billing.js --file=ruta/omnicanalidad.tsv --channel=omnicanalidad
 node scripts/migrate-shipments.js --file=ruta/shipments.csv
 ```
 
 `seed:carriers` solo inserta. `sync:carriers` (`scripts/sync-carrier-scrapers.js`) copia `scraperKey` desde `DEFAULT_CARRIERS` (`lib/carriers.js`) a la colección `carriers` y, para los fulfillments no entregados de las transportadoras cambiadas, pone `trackingGroup` y `trackingCarrierKey` en `null` para que `tracking-sync` los reclasifique. Con `--dry-run` solo informa, sin escribir. Úsalo tras agregar un scraper nuevo, como `interrapidisimo`.
+
+`repair:dates` (`scripts/repair-carrier-dates.js`) corrige los `lastCarrierUpdateAt` guardados con día/mes invertidos. Solo cambia valores claramente imposibles (anteriores a la creación del fulfillment o posteriores a su última escritura `updatedAt`) cuando la versión invertida es plausible. Conserva la hora guardada (una fecha a medianoche UTC pasa a medianoche Colombia) y no toca `updatedAt`. `--carriers=` limita las transportadoras (por defecto `envia,servientrega,haceb`). Corre siempre primero con `--dry-run`.
 
 En `shipments.csv`, exporta `_order_id` y `_fulfillment_id` como texto. Si no, la notación científica los trunca.
 
@@ -382,6 +394,7 @@ pnpm test:dashboard             #   notifications, shopify-auth, whatsapp-webhoo
 pnpm test:exxe                  # login y tracking contra la API de Exxe
 pnpm test:inter                 # scraper de Inter Rapidísimo
 pnpm test:tcc                   # TCC con fixtures (tests/fixtures/17track_tcc_*.json)
+pnpm test:carrier-date          # parseCarrierDate y repairSwappedDate: formatos, zona horaria y reparación
 ```
 
 `test:tcc` ejecuta `node tests/test_tcc.js` con las respuestas de ejemplo de 17track guardadas en `tests/fixtures/`.
