@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import Order from '../models/Order.js';
 import Fulfillment, { FULFILLMENT_STATUSES } from '../models/Fulfillment.js';
 import { recordEvent } from '../lib/events.js';
+import { parseCarrierDate } from '../utils/carrierDate.js';
 import {
     getTrackingCompany,
     normalizeCarrierName,
@@ -568,13 +569,8 @@ export async function updateFulfillmentStatus(
     const previousStatus = fulfillment.status;
     const statusChanged = previousStatus !== status;
 
-    let parsedUpdateAt = null;
-    if (lastCarrierUpdateAt) {
-        const parsedDate = new Date(lastCarrierUpdateAt);
-        if (!Number.isNaN(parsedDate.getTime())) {
-            parsedUpdateAt = parsedDate;
-        }
-    }
+    // Acepta Date o string de transportadora (dd/mm/yyyy, hora Colombia).
+    const parsedUpdateAt = parseCarrierDate(lastCarrierUpdateAt);
 
     let current = fulfillment;
     if (statusChanged) {

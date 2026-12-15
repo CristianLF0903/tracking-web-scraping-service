@@ -1,6 +1,7 @@
 import Fulfillment, { FULFILLMENT_STATUSES } from '../models/Fulfillment.js';
 import Order from '../models/Order.js';
 import { updateFulfillmentStatus } from './orderSync.js';
+import { parseCarrierDate } from '../utils/carrierDate.js';
 import { consultarPorTransportadora, resolveScraperKey, carrierGroup, isUnsupportedOnVercel } from './trackingDispatcher.js';
 
 export const STATUS_RANK = { Preparando: 0, Enviado: 1, 'En camino': 2, Novedad: 2, Entregado: 3 };
@@ -189,11 +190,11 @@ export async function runTrackingSync({ group = 'http', budgetMs, limit } = {}) 
             const scraped = await withTimeout(consultarPorTransportadora(f.trackingNumber, key, { timeoutMs }), timeoutMs);
             const decision = decideUpdate(f, scraped);
             if (decision.update) {
-                const date = scraped.fechaActualizacion ? new Date(scraped.fechaActualizacion) : null;
+                const date = parseCarrierDate(scraped.fechaActualizacion);
                 await updateFulfillmentStatus(String(f._id), {
                     status: decision.status,
                     estadoOriginal: scraped.estadoOriginal || '',
-                    lastCarrierUpdateAt: date && !Number.isNaN(date.getTime()) ? date : null,
+                    lastCarrierUpdateAt: date,
                     source: 'cron_tracking',
                     metadata: { guia: f.trackingNumber, transportadora: key },
                 });
