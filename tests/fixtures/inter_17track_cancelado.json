@@ -1,0 +1,71 @@
+{
+  "id": 100491,
+  "guid": "xxxxxxxx",
+  "shipments": [
+    {
+      "code": 200,
+      "state": "Success",
+      "number": "230018993792",
+      "carrier": 100491,
+      "carrier_final": null,
+      "param": null,
+      "params": null,
+      "extra": null,
+      "shipment": {
+        "latest_status": {
+          "status": "InTransit",
+          "sub_status": "InTransit_Other",
+          "sub_status_descr": null
+        },
+        "latest_event": {
+          "time_iso": "2026-11-20T17:45:27-05:00",
+          "time_utc": "2026-11-20T22:45:27Z",
+          "description": "Envío cancelado",
+          "location": "BOGOTA CUND COL",
+          "stage": null,
+          "sub_status": null
+        },
+        "tracking": {
+          "providers_hash": 1,
+          "providers": [
+            {
+              "provider": {
+                "key": 100491,
+                "name": "Inter Rapidísimo",
+                "country": "CO"
+              },
+              "service_type": null,
+              "latest_sync_status": "Success",
+              "latest_sync_time": "2026-11-20T17:45:27-05:00",
+              "events_hash": 1,
+              "provider_tips": null,
+              "provider_lang": null,
+              "events": [
+                {
+                  "time_iso": "2026-11-20T17:45:27-05:00",
+                  "time_utc": "2026-11-20T22:45:27Z",
+                  "description": "Envío cancelado",
+                  "location": "BOGOTA CUND COL",
+                  "stage": null,
+                  "sub_status": null
+                },
+                {
+                  "time_iso": "2026-11-20T10:44:52-05:00",
+                  "time_utc": "2026-11-20T15:44:52Z",
+                  "description": "Recibimos tú envío",
+                  "location": "SOACHA CUND COL",
+                  "stage": "PickedUp",
+                  "sub_status": null
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "meta": {
+    "code": 200,
+    "message": "Ok"
+  }
+}
