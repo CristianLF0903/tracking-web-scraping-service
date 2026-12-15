@@ -4,6 +4,33 @@ const TCC_CARRIER_CODE = 101181;
 const TCC_DEADLINE_MS = 14000; // desde goto hasta resultado; < timeout por ítem
 const TCC_GOTO_TIMEOUT_MS = 10000;
 const RESTAPI_RE = /\/track\/restapi/;
+const TRACK_HOST_RE = /(^|\.)17track\.(net|com)$/i;
+const TCC_DIAG_TIMEOUT_MS = 2000;
+const CHALLENGE_RE = /captcha|cf-chl|challenge|verify you are human|access denied|forbidden/i;
+
+// Recolecta datos de diagnóstico cuando no hay resultado; nunca lanza
+async function recolectarDiagnostico(page, { net, restapiSeen, lastStatus, gotoError }) {
+  const diag = {
+    restapiSeen,
+    lastStatus: lastStatus ?? null,
+    gotoError: gotoError?.message ?? null,
+    net,
+  };
+  const step = async (key, fn) => {
+    try { diag[key] = await fn(); } catch (e) { diag[key] = `err:${e?.message ?? e}`.slice(0, 80); }
+  };
+  await Promise.all([
+    typeof page.title === "function" ? step("title", () => page.title()) : null,
+    typeof page.url === "function" ? step("url", () => page.url()) : null,
+    typeof page.content === "function" ? step("challenge", async () => CHALLENGE_RE.test(await page.content())) : null,
+    typeof page.evaluate === "function"
+      ? step("body", async () => String(await page.evaluate(() => document.body?.innerText ?? "")).slice(0, 200))
+      : null,
+    typeof page.evaluate === "function" ? step("webdriver", () => page.evaluate(() => navigator.webdriver)) : null,
+    typeof page.evaluate === "function" ? step("ua", () => page.evaluate(() => navigator.userAgent)) : null,
+  ].filter(Boolean));
+  return diag;
+}
 
 /**
  * Normaliza los estados de TCC desde 17track.net
@@ -99,6 +126,30 @@ export async function consultarGuiaTCC(guia, { timeoutMs, getBrowser = getShared
     let resolveDone;
     const done = new Promise((resolve) => { resolveDone = resolve; });
 
+    // diagnóstico: últimas respuestas/fallos de 17track
+    const net = [];
+    let restapiSeen = 0;
+    const pushNet = (m, s, rawUrl) => {
+      try {
+        const u = String(rawUrl).split(/[?#]/)[0].slice(0, 120);
+        if (!TRACK_HOST_RE.test(new URL(rawUrl).hostname)) return;
+        net.push({ m, s, u });
+        if (net.length > 15) net.shift();
+      } catch {}
+    };
+    page.on("response", (r) => {
+      try {
+        const u = r.url();
+        if (RESTAPI_RE.test(u)) restapiSeen++;
+        pushNet(r.request().method(), r.status(), u);
+      } catch {}
+    });
+    page.on("requestfailed", (req) => {
+      try {
+        pushNet(req.method(), "failed:" + (req.failure()?.errorText ?? ""), req.url());
+      } catch {}
+    });
+
     page.on("response", async (r) => {
       if (!RESTAPI_RE.test(r.url()) || r.request().method() !== "POST") return;
       try {
@@ -139,6 +190,15 @@ export async function consultarGuiaTCC(guia, { timeoutMs, getBrowser = getShared
         `[TCC] Sin datos para la guía ${guia} (${lastStatus ?? "sin respuesta restapi"})` +
           (gotoError ? ` goto: ${gotoError.message}` : "")
       );
+      try {
+        let dt;
+        const diag = await Promise.race([
+          recolectarDiagnostico(page, { net, restapiSeen, lastStatus, gotoError }),
+          new Promise((resolve) => { dt = setTimeout(() => resolve({ timeout: true, net }), TCC_DIAG_TIMEOUT_MS); }),
+        ]);
+        clearTimeout(dt);
+        console.warn(`[TCC] Diagnóstico ${guia}: ${JSON.stringify(diag)}`);
+      } catch {}
       return null;
     }
     console.log(`[TCC] Guía ${guia}: ${result.estadoActual} (${result.estadoOriginal})`);
