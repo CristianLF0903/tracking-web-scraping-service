@@ -110,11 +110,25 @@ Los previews de Vercel están protegidos: agrega el header o el parámetro `x-ve
 |---|---|
 | `GET /api/cron/complete-orders?limit=` | Completa pedidos sin envío (40 por defecto, máx. 200) |
 | `GET /api/cron/sync-invoices?limit=` | Revisa la factura en un metafield (50 por defecto, máx. 200). Al terminar envía los WhatsApp en cola |
-| `GET /api/cron/tracking-sync?group=http\|browser&limit=` | Rastrea las guías que no están entregadas. `browser` procesa hasta `TRACKING_BROWSER_MAX` guías (3) |
+| `GET /api/cron/tracking-sync?group=http\|browser&limit=` | Rastrea las guías que no están entregadas. `browser` procesa hasta `TRACKING_BROWSER_MAX` guías (3). Devuelve `byCarrier` (ver abajo) |
 | `GET /api/cron/exxe-guides?limit=` | Crea el fulfillment con guía de los pedidos Exxe Logística (40 por defecto, máx. 200). Al terminar envía los WhatsApp en cola |
 | `GET /api/cron/notifications?limit=` | Envía los WhatsApp pendientes |
 
 Cada corrida respeta `CRON_TIME_BUDGET_MS` (25000), que debe ser menor que el timeout de la acción HTTP de Flow.
+
+#### `tracking-sync`
+
+La respuesta incluye `byCarrier`, con el conteo por transportadora:
+
+```json
+{
+  "byCarrier": {
+    "tcc": { "updated": 2, "unchanged": 1, "noData": 0, "error": 0, "timeout": 0, "skipped": 0 }
+  }
+}
+```
+
+En cada consulta se guardan en el `Fulfillment` `lastCarrierError` (`''`, `no_data`, `timeout` o el mensaje del error) y `lastCarrierErrorAt`. Un resultado válido los limpia; un scraper que devuelve `null` se registra como `no_data`.
 
 #### `exxe-guides`
 
@@ -179,7 +193,7 @@ Respuesta:
 | Envia.co | Scraping (puppeteer) | `envia` |
 | Inter Rapidísimo | Scraping (puppeteer) | `interrapidisimo` |
 | Rápido Ochoa | Scraping (puppeteer) | `rapidoochoa` |
-| TCC | Scraping (puppeteer) | `tcc` |
+| TCC | Scraping (puppeteer, vía 17track) | `tcc` |
 | Veloenvios | Scraping (puppeteer) | `veloenvios` |
 | Transprensa | Scraping (Camoufox) | `transprensa` |
 | Haceb | Scraping (puppeteer) | `haceb` |
@@ -203,6 +217,24 @@ Inter Rapidísimo (`services/interrapidisimo.js`, grupo `browser`) abre `https:/
 | devolución, novedad, no pudimos, intento | `Novedad` |
 
 En Vercel se omite (`unsupported_on_vercel`) porque el ALTCHA de Inter rechaza las IP de Vercel; desde Colombia funciona. La API corporativa de Inter Rapidísimo está pendiente.
+
+TCC (`services/tcc.js`, grupo `browser`) se consulta vía 17track: abre la página con navegador headless (`domcontentloaded`, plazo interno de 14 s, ~3 s típico) y lee la respuesta JSON de `POST https://t.17track.net/track/restapi` que dispara la propia página, que genera el `sign`. El estado se mapea por el enum `latest_status.status` de 17track, más reglas de texto sobre la descripción del último evento:
+
+| `latest_status.status` | Estado |
+|---|---|
+| `InfoReceived` | `Enviado` |
+| `InTransit`, `OutForDelivery`, `AvailableForPickup` | `En camino` |
+| `Delivered` | `Entregado` |
+| `DeliveryFailure`, `Exception` | `Novedad` |
+| `NotFound` | sin mapeo (`null`) |
+| `Expired` o status desconocido | solo reglas de texto; si no aplican, sin mapeo |
+
+Las reglas de texto prevalecen sobre `InfoReceived`, `InTransit`, `OutForDelivery` y `AvailableForPickup`, y solo pueden dar `Novedad` o `Enviado`:
+
+- `Novedad`: no entregad, novedad, devoluc, devuelt, incidenci, retenid, cancelad, fallid, siniestr.
+- `Enviado`: no despachad, pendiente de despacho, programad, recogid (p. ej. "Mercancía no despachada por el remitente").
+
+`Entregado` solo se obtiene con `Delivered`; el texto nunca lo produce. Una guía recién creada puede salir `NotFound` en 17track; si la respuesta es final (state `Success`) con `NotFound`, el scraper termina de inmediato sin esperar el plazo de 14 s.
 
 Aldía está deshabilitada temporalmente (captcha Cloudflare Turnstile en su API de rastreo), pendiente API oficial. `DISABLED_CARRIERS` en `services/trackingDispatcher.js`: no se consulta en ningún entorno, `carrierGroup` devuelve `null` y las guías quedan con `trackingGroup` `none`.
 
@@ -349,7 +381,10 @@ pnpm test:orders                # también: auth, carriers, tracking-sync, whats
 pnpm test:dashboard             #   notifications, shopify-auth, whatsapp-webhook
 pnpm test:exxe                  # login y tracking contra la API de Exxe
 pnpm test:inter                 # scraper de Inter Rapidísimo
+pnpm test:tcc                   # TCC con fixtures (tests/fixtures/17track_tcc_*.json)
 ```
+
+`test:tcc` ejecuta `node tests/test_tcc.js` con las respuestas de ejemplo de 17track guardadas en `tests/fixtures/`.
 
 `test:inter` abre un navegador real y consulta el sitio de Inter Rapidísimo; no necesita variables de entorno propias.
 
