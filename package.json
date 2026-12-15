@@ -27,6 +27,7 @@
 		"normalize:carriers": "node scripts/normalize-carriers.js",
 		"migrate:orders": "node scripts/sync-orders-from-file.js",
 		"sync:carriers": "node scripts/sync-carrier-scrapers.js",
+		"repair:dates": "node scripts/repair-carrier-dates.js",
 		"seed:carriers": "node scripts/seed-carriers.js",
 		"seed:whatsapp": "node scripts/seed-whatsapp-templates.js"
 	},
