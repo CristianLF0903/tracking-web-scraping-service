@@ -1,6 +1,6 @@
 import puppeteer from 'puppeteer'
 import puppeteerCore from 'puppeteer-core'
-import puppeteerExtra from 'puppeteer-extra'
+import puppeteerExtra, { addExtra } from 'puppeteer-extra'
 import StealthPlugin from 'puppeteer-extra-plugin-stealth'
 import chromium from '@sparticuz/chromium'
 import playwright from 'playwright'
@@ -21,6 +21,46 @@ try {
 
 // Registrar el plugin de stealth globalmente para Puppeteer
 puppeteerExtra.use(StealthPlugin())
+
+// puppeteer-core + stealth para producción (Vercel): sin esto Cloudflare ve navigator.webdriver=true y UA HeadlessChrome.
+// Las evasiones se requieren con rutas estáticas: StealthPlugin las carga con require dinámico y @vercel/nft no las empaqueta.
+const puppeteerCoreExtra = addExtra(puppeteerCore)
+let stealthEvasionsLoaded = 0
+{
+	// dependencia de user-agent-override (la resuelve puppeteer-extra en runtime): se requiere para que nft la incluya
+	try {
+		createRequire(require.resolve('puppeteer-extra-plugin-stealth'))('puppeteer-extra-plugin-user-preferences')
+	} catch (e) {
+		console.warn('[Browser] No se pudo cargar user-preferences:', e.message)
+	}
+	const loaders = [
+		() => require('puppeteer-extra-plugin-stealth/evasions/chrome.app'),
+		() => require('puppeteer-extra-plugin-stealth/evasions/chrome.csi'),
+		() => require('puppeteer-extra-plugin-stealth/evasions/chrome.loadTimes'),
+		() => require('puppeteer-extra-plugin-stealth/evasions/chrome.runtime'),
+		() => require('puppeteer-extra-plugin-stealth/evasions/iframe.contentWindow'),
+		() => require('puppeteer-extra-plugin-stealth/evasions/media.codecs'),
+		() => require('puppeteer-extra-plugin-stealth/evasions/navigator.hardwareConcurrency'),
+		() => require('puppeteer-extra-plugin-stealth/evasions/navigator.languages'),
+		() => require('puppeteer-extra-plugin-stealth/evasions/navigator.permissions'),
+		() => require('puppeteer-extra-plugin-stealth/evasions/navigator.plugins'),
+		() => require('puppeteer-extra-plugin-stealth/evasions/navigator.vendor'),
+		() => require('puppeteer-extra-plugin-stealth/evasions/navigator.webdriver'),
+		() => require('puppeteer-extra-plugin-stealth/evasions/sourceurl'),
+		() => require('puppeteer-extra-plugin-stealth/evasions/user-agent-override'),
+		() => require('puppeteer-extra-plugin-stealth/evasions/webgl.vendor'),
+		() => require('puppeteer-extra-plugin-stealth/evasions/window.outerdimensions'),
+	]
+	for (const load of loaders) {
+		try {
+			puppeteerCoreExtra.use(load()())
+			stealthEvasionsLoaded++
+		} catch (e) {
+			console.warn('[Browser] Evasión stealth omitida:', e.message)
+		}
+	}
+}
+let prodModeLogged = false
 
 /**
  * Helper para verificar si la aplicación se ejecuta en modo Debug.
@@ -51,7 +91,13 @@ export async function launchBrowser(options = {}) {
 			// @sparticuz/chromium usa el build "headless shell": chromium.headless es
 			// undefined y Puppeteer caería en headless nuevo (Target closed).
 			// Se fuerza 'shell' y se generan los args según el README del paquete.
-			return await puppeteerCore.launch({
+			// BROWSER_STEALTH=0 desactiva stealth (comportamiento anterior)
+			const stealth = process.env.BROWSER_STEALTH !== '0'
+			if (!prodModeLogged) {
+				prodModeLogged = true
+				console.log(`[Browser] Producción: chromium (stealth ${stealth ? `on, ${stealthEvasionsLoaded} evasiones` : 'off'})`)
+			}
+			const launchOptions = {
 				// --single-process impide crear contextos (createBrowserContext) y tumba el navegador en Vercel
 				args: [
 					...puppeteerCore.defaultArgs({ args: chromium.args, headless: 'shell' }),
@@ -63,7 +109,18 @@ export async function launchBrowser(options = {}) {
 				headless: 'shell',
 				ignoreHTTPSErrors: true,
 				...options,
-			})
+			}
+			if (stealth) {
+				try {
+					return await puppeteerCoreExtra.launch(launchOptions)
+				} catch (stealthError) {
+					console.error(
+						'[Browser] Error al lanzar con stealth, reintentando sin stealth:',
+						stealthError.message,
+					)
+				}
+			}
+			return await puppeteerCore.launch(launchOptions)
 		} catch (error) {
 			console.error(
 				'[Browser] Error al lanzar puppeteer-core en producción:',
