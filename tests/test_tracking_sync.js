@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import Event from '../models/Event.js';
-import { decideUpdate, isBrowserLaunchError } from '../services/trackingSync.js';
+import { decideUpdate, isBrowserLaunchError, resultBucket, carrierErrorPatch, tallyByCarrier } from '../services/trackingSync.js';
 import { resolveCarrierKey, carrierGroup, isUnsupportedOnVercel, consultarPorTransportadora, aliasTransportadora, TRANSPORTADORAS_VALIDAS } from '../services/trackingDispatcher.js';
 
 function testDecideUpdate() {
@@ -68,7 +68,48 @@ async function testUnsupportedOnVercel() {
     }
 }
 
+function testResultBucket() {
+    assert.equal(resultBucket('updated', 'changed'), 'updated');
+    assert.equal(resultBucket('unchanged', 'unchanged'), 'unchanged');
+    assert.equal(resultBucket('unchanged', 'no_data'), 'noData');
+    assert.equal(resultBucket('error', 'boom'), 'error');
+    assert.equal(resultBucket('error', 'timeout'), 'timeout');
+    assert.equal(resultBucket('skipped', 'browser_unavailable'), 'skipped');
+    assert.equal(resultBucket('unchanged', 'invalid_status'), 'error');
+}
+
+function testCarrierErrorPatch() {
+    const d = new Date('2026-12-15T00:00:00Z');
+    assert.deepEqual(carrierErrorPatch('error', 'timeout', d), { lastCarrierError: 'timeout', lastCarrierErrorAt: d });
+    assert.deepEqual(carrierErrorPatch('unchanged', 'no_data', d), { lastCarrierError: 'no_data', lastCarrierErrorAt: d });
+    assert.deepEqual(carrierErrorPatch('unchanged', 'invalid_status', d), { lastCarrierError: 'invalid_status', lastCarrierErrorAt: d });
+    const clear = { lastCarrierError: '', lastCarrierErrorAt: null };
+    assert.deepEqual(carrierErrorPatch('updated', 'changed', d), clear);
+    assert.deepEqual(carrierErrorPatch('unchanged', 'unchanged', d), clear);
+    assert.deepEqual(carrierErrorPatch('skipped', 'browser_unavailable', d), {});
+    assert.equal(carrierErrorPatch('error', 'x'.repeat(500), d).lastCarrierError.length, 300);
+}
+
+function testTallyByCarrier() {
+    const z = { updated: 0, unchanged: 0, noData: 0, error: 0, timeout: 0, skipped: 0 };
+    const out = tallyByCarrier([
+        { carrier: 'tcc', action: 'updated', reason: 'changed' },
+        { carrier: 'tcc', action: 'error', reason: 'timeout' },
+        { carrier: 'tcc', action: 'unchanged', reason: 'no_data' },
+        { carrier: 'envia', action: 'unchanged', reason: 'unchanged' },
+        { carrier: 'envia', action: 'error', reason: 'boom' },
+        { carrier: 'envia', action: 'unchanged', reason: 'invalid_status' },
+        { carrier: null, action: 'skipped', reason: 'no_carrier' }
+    ]);
+    assert.deepEqual(out.tcc, { ...z, updated: 1, timeout: 1, noData: 1 });
+    assert.deepEqual(out.envia, { ...z, unchanged: 1, error: 2 });
+    assert.deepEqual(out.none, { ...z, skipped: 1 });
+}
+
 testEventSources();
+testResultBucket();
+testCarrierErrorPatch();
+testTallyByCarrier();
 testBrowserLaunchError();
 testDecideUpdate();
 testResolveCarrierKey();
