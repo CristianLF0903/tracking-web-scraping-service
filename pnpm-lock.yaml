@@ -53,6 +53,12 @@ importers:
       puppeteer-extra-plugin-stealth:
         specifier: ^2.11.2
         version: 2.11.2(playwright-extra@4.3.6(playwright-core@1.60.0)(playwright@1.60.0))(puppeteer-extra@3.3.6(puppeteer-core@24.43.1)(puppeteer@24.43.1(typescript@5.9.3)))
+      puppeteer-extra-plugin-user-data-dir:
+        specifier: 2.4.1
+        version: 2.4.1(playwright-extra@4.3.6(playwright-core@1.60.0)(playwright@1.60.0))(puppeteer-extra@3.3.6(puppeteer-core@24.43.1)(puppeteer@24.43.1(typescript@5.9.3)))
+      puppeteer-extra-plugin-user-preferences:
+        specifier: 2.4.1
+        version: 2.4.1(playwright-extra@4.3.6(playwright-core@1.60.0)(playwright@1.60.0))(puppeteer-extra@3.3.6(puppeteer-core@24.43.1)(puppeteer@24.43.1(typescript@5.9.3)))
     devDependencies:
       nodemon:
         specifier: ^3.1.14

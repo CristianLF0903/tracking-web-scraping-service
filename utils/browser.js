@@ -26,12 +26,15 @@ puppeteerExtra.use(StealthPlugin())
 // Las evasiones se requieren con rutas estáticas: StealthPlugin las carga con require dinámico y @vercel/nft no las empaqueta.
 const puppeteerCoreExtra = addExtra(puppeteerCore)
 let stealthEvasionsLoaded = 0
+let stealthDepsOk = false
 {
-	// dependencia de user-agent-override (la resuelve puppeteer-extra en runtime): se requiere para que nft la incluya
+	// dependencias de user-agent-override: se registran antes por nombre para que puppeteer-extra no las requiera dinámicamente (nft no las empaqueta)
 	try {
-		createRequire(require.resolve('puppeteer-extra-plugin-stealth'))('puppeteer-extra-plugin-user-preferences')
+		puppeteerCoreExtra.use(require('puppeteer-extra-plugin-user-data-dir')())
+		puppeteerCoreExtra.use(require('puppeteer-extra-plugin-user-preferences')())
+		stealthDepsOk = true
 	} catch (e) {
-		console.warn('[Browser] No se pudo cargar user-preferences:', e.message)
+		console.warn('[Browser] No se pudieron cargar las dependencias de stealth:', e.message)
 	}
 	const loaders = [
 		() => require('puppeteer-extra-plugin-stealth/evasions/chrome.app'),
@@ -95,7 +98,7 @@ export async function launchBrowser(options = {}) {
 			const stealth = process.env.BROWSER_STEALTH !== '0'
 			if (!prodModeLogged) {
 				prodModeLogged = true
-				console.log(`[Browser] Producción: chromium (stealth ${stealth ? `on, ${stealthEvasionsLoaded} evasiones` : 'off'})`)
+				console.log(`[Browser] Producción: chromium (stealth ${stealth ? `on, ${stealthEvasionsLoaded} evasiones, deps ${stealthDepsOk ? 'ok' : 'FALLO'}` : 'off'})`)
 			}
 			const launchOptions = {
 				// --single-process impide crear contextos (createBrowserContext) y tumba el navegador en Vercel
