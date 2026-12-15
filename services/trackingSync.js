@@ -38,10 +38,47 @@ function withTimeout(promise, ms) {
     return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
 
-function markChecked(id) {
+// Clasifica un resultado en un bucket de conteo por transportadora.
+export function resultBucket(action, reason) {
+    if (action === 'updated') return 'updated';
+    if (action === 'unchanged') {
+        if (reason === 'no_data') return 'noData';
+        // estado inválido del scraper: contarlo como error, no como sin cambios
+        if (reason === 'invalid_status') return 'error';
+        return 'unchanged';
+    }
+    if (action === 'error') return reason === 'timeout' ? 'timeout' : 'error';
+    if (action === 'skipped') return 'skipped';
+    return 'error';
+}
+
+// Campos de último error de transportadora a persistir según el resultado.
+export function carrierErrorPatch(action, reason, now = new Date()) {
+    const bucket = resultBucket(action, reason);
+    if (bucket === 'timeout' || bucket === 'error') {
+        return { lastCarrierError: String(reason).slice(0, 300), lastCarrierErrorAt: now };
+    }
+    if (bucket === 'noData') return { lastCarrierError: 'no_data', lastCarrierErrorAt: now };
+    if (bucket === 'updated' || bucket === 'unchanged') {
+        return { lastCarrierError: '', lastCarrierErrorAt: null };
+    }
+    return {};
+}
+
+export function tallyByCarrier(results) {
+    const out = {};
+    for (const r of results || []) {
+        const k = r.carrier || 'none';
+        out[k] ??= { updated: 0, unchanged: 0, noData: 0, error: 0, timeout: 0, skipped: 0 };
+        out[k][resultBucket(r.action, r.reason)]++;
+    }
+    return out;
+}
+
+function markChecked(id, extra = {}) {
     return Fulfillment.updateOne(
         { _id: id },
-        { $set: { lastCarrierCheckAt: new Date() } },
+        { $set: { lastCarrierCheckAt: new Date(), ...extra } },
         { timestamps: false }
     ).catch((e) => console.error('Error marcando lastCarrierCheckAt:', e.message));
 }
@@ -146,9 +183,10 @@ export async function runTrackingSync({ group = 'http', budgetMs, limit } = {}) 
         const isFirstBrowser = isBrowser && firstBrowserCall;
         firstBrowserCall = false;
         let browserFailure = false;
+        let outcome = { action: 'error', reason: 'unknown' };
         try {
             const timeoutMs = remaining() - 2000;
-            const scraped = await withTimeout(consultarPorTransportadora(f.trackingNumber, key), timeoutMs);
+            const scraped = await withTimeout(consultarPorTransportadora(f.trackingNumber, key, { timeoutMs }), timeoutMs);
             const decision = decideUpdate(f, scraped);
             if (decision.update) {
                 const date = scraped.fechaActualizacion ? new Date(scraped.fechaActualizacion) : null;
@@ -161,9 +199,11 @@ export async function runTrackingSync({ group = 'http', budgetMs, limit } = {}) 
                 });
                 summary.updated++;
                 addResult(f, key, 'updated', decision.reason, decision.status);
+                outcome = { action: 'updated', reason: decision.reason };
             } else {
                 summary.unchanged++;
                 addResult(f, key, 'unchanged', decision.reason, decision.status);
+                outcome = { action: 'unchanged', reason: decision.reason };
             }
         } catch (error) {
             if (isFirstBrowser && isBrowserLaunchError(error)) {
@@ -172,12 +212,16 @@ export async function runTrackingSync({ group = 'http', budgetMs, limit } = {}) 
                 stop = true;
                 summary.skipped++;
                 addResult(f, key, 'skipped', 'browser_unavailable');
+                outcome = { action: 'skipped', reason: 'browser_unavailable' };
             } else {
                 summary.errors++;
-                addResult(f, key, 'error', error.message === 'timeout' ? 'timeout' : error.message);
+                const msg = error?.message ?? String(error);
+                const reason = msg === 'timeout' ? 'timeout' : msg;
+                addResult(f, key, 'error', reason);
+                outcome = { action: 'error', reason };
             }
         }
-        if (!browserFailure) await markChecked(f._id);
+        if (!browserFailure) await markChecked(f._id, carrierErrorPatch(outcome.action, outcome.reason));
     }
 
     async function worker() {
@@ -194,5 +238,6 @@ export async function runTrackingSync({ group = 'http', budgetMs, limit } = {}) 
     }
 
     await Promise.all(Array.from({ length: concurrency }, () => worker()));
+    summary.byCarrier = tallyByCarrier(summary.results);
     return summary;
 }
