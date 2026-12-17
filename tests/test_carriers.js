@@ -30,6 +30,12 @@ export async function testCarriers() {
     assert.deepEqual(await resolveCarrierFromUrl('https://www.tcc.com.co/x'), {
         key: 'tcc', name: 'TCC', scraperKey: 'tcc',
     });
+    assert.deepEqual(await resolveCarrierFromUrl('https://www.glecolombia.com/es'), {
+        key: 'glecolombia', name: 'TCC', scraperKey: 'tcc',
+    });
+    assert.equal((await resolveCarrierFromUrl('https://www.veloenvios.com/')).scraperKey, 'veloenvios');
+    assert.equal((await resolveCarrierFromUrl('https://transprensa.com/')).scraperKey, 'transprensa');
+    assert.equal(canonicalCarrierName('tcc', DEFAULT_CARRIERS), 'TCC');
     assert.equal((await resolveCarrierFromUrl('https://interrapidisimo.com/')).scraperKey, 'interrapidisimo');
     assert.equal(await resolveCarrierFromUrl('https://unknown.example.com'), null);
     // resolveScraperKey: coincidencia con scraperKey null no cae al fallback por palabras clave.
