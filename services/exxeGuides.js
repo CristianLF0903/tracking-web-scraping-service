@@ -2,6 +2,7 @@ import Fulfillment from '../models/Fulfillment.js';
 import Order from '../models/Order.js';
 import * as defaultShopifyClient from '../lib/shopify.js';
 import { getTrackingCompany } from '../lib/carriers.js';
+import { isAccessDeniedError } from '../lib/shopify.js';
 import { buscarGuiaPorFactura } from './exxe.js';
 import { syncOrderFromShopify } from './orderSync.js';
 
@@ -57,6 +58,22 @@ function sleep(ms) {
 }
 
 /**
+ * Decide qué FulfillmentOrders despachar con Exxe.
+ * profilesAvailable=false: no se pudo leer el perfil (sin scope); solo se despacha si hay un único envío abierto.
+ * Devuelve { fos, status }: 'fulfill' | 'no_open_fulfillment_orders' | 'no_exxe_profile' | 'profile_unavailable'.
+ */
+export function chooseExxeFulfillmentOrders({ openFos, profiles, profilesAvailable }) {
+    const shippingFos = (openFos || []).filter((f) => f?.deliveryMethod?.methodType !== 'PICK_UP');
+    if (shippingFos.length === 0) return { fos: [], status: 'no_open_fulfillment_orders' };
+    if (profilesAvailable) {
+        const fos = selectExxeFulfillmentOrders(openFos, profiles);
+        return fos.length > 0 ? { fos, status: 'fulfill' } : { fos: [], status: 'no_exxe_profile' };
+    }
+    if (shippingFos.length === 1) return { fos: shippingFos, status: 'fulfill' };
+    return { fos: [], status: 'profile_unavailable' };
+}
+
+/**
  * Busca órdenes con tag exxe-logistica, facturadas y sin guía; consulta Exxe por factura
  * y crea el fulfillment en Shopify con la guía.
  * Solo se despachan los FulfillmentOrders cuyo perfil de envío esté en EXXE_DELIVERY_PROFILES
@@ -97,6 +114,8 @@ export async function runExxeGuidesSync({
     let skippedProfile = 0;
     let errors = 0;
     let stoppedByBudget = false;
+    // null = nunca se consultó; false = sin permiso para leer deliveryProfile (modo respaldo)
+    let profilesAvailable = null;
     const startedAt = Date.now();
 
     for (const order of orders) {
@@ -117,21 +136,34 @@ export async function runExxeGuidesSync({
                 notFound++;
                 results.push({ ...base, status: 'no_guide' });
             } else {
-                const openFos = await shopifyClient.getOpenFulfillmentOrders(order._id);
-                const shippingFos = openFos.filter((f) => f?.deliveryMethod?.methodType !== 'PICK_UP');
-                const fos = selectExxeFulfillmentOrders(openFos, profiles);
+                let openFos;
+                if (typeof shopifyClient.getOpenFulfillmentOrdersWithProfiles === 'function' && profilesAvailable !== false) {
+                    try {
+                        openFos = await shopifyClient.getOpenFulfillmentOrdersWithProfiles(order._id);
+                        profilesAvailable = true;
+                    } catch (e) {
+                        if (!isAccessDeniedError(e)) throw e;
+                        console.warn('Sin permiso para leer deliveryProfile (read_shipping); modo respaldo');
+                        profilesAvailable = false;
+                    }
+                } else {
+                    profilesAvailable = false;
+                }
+                if (!openFos) openFos = await shopifyClient.getOpenFulfillmentOrders(order._id);
 
-                if (shippingFos.length === 0) {
+                const { fos, status } = chooseExxeFulfillmentOrders({ openFos, profiles, profilesAvailable });
+
+                if (status === 'no_open_fulfillment_orders') {
                     // Nada que despachar: solo reflejar el estado actual de Shopify
                     await syncOrderFromShopify(order._id, {
                         source: 'cron_exxe_guides',
                         includeInvoiceMetafield: false,
                     });
                     results.push({ ...base, status: 'no_open_fulfillment_orders', guia: found.guia });
-                } else if (fos.length === 0) {
-                    // Hay envíos abiertos pero ninguno es de un perfil de Exxe: no despachar
+                } else if (status !== 'fulfill') {
+                    // Hay envíos abiertos pero ninguno es de un perfil de Exxe (o no se puede saber): no despachar
                     skippedProfile++;
-                    results.push({ ...base, status: 'no_exxe_profile', guia: found.guia });
+                    results.push({ ...base, status, guia: found.guia });
                 } else {
                     const company = (await getTrackingCompany(found.trackingUrl)) || 'Exxe';
                     const shopifyFulfillmentId = await shopifyClient.createShopifyFulfillment({
@@ -163,5 +195,5 @@ export async function runExxeGuidesSync({
         await sleep(500);
     }
 
-    return { totalPending, processed, stoppedByBudget, fulfilled, notFound, skippedProfile, errors, results };
+    return { totalPending, processed, stoppedByBudget, fulfilled, notFound, skippedProfile, profilesAvailable, errors, results };
 }
