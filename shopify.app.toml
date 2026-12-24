@@ -9,7 +9,8 @@ embedded = true
 
 [access_scopes]
 # read/write_merchant_managed_fulfillment_orders: fulfillmentCreate y fulfillmentTrackingInfoUpdate (carga de guías, ej. Exxe)
-scopes = "read_orders,read_products,read_fulfillments,write_fulfillments,read_merchant_managed_fulfillment_orders,write_merchant_managed_fulfillment_orders"
+# read_shipping: leer ProductVariant.deliveryProfile (perfiles de envío; cron Exxe filtra por perfil)
+scopes = "read_orders,read_products,read_fulfillments,write_fulfillments,read_merchant_managed_fulfillment_orders,write_merchant_managed_fulfillment_orders,read_shipping"
 
 [auth]
 redirect_urls = [
