@@ -4,7 +4,7 @@ import Order from '../models/Order.js';
 import { syncInvoiceForOrder, syncOrderFromShopify } from '../services/orderSync.js';
 import { runTrackingSync } from '../services/trackingSync.js';
 import { runExxeGuidesSync } from '../services/exxeGuides.js';
-import { runInvoiceProgressSync } from '../services/invoiceProgress.js';
+import { reportInvoiceProgressForOrder, runInvoiceProgressSync } from '../services/invoiceProgress.js';
 import { dispatchPending } from '../services/notifications.js';
 
 const router = Router();
@@ -125,6 +125,8 @@ router.get('/complete-orders', async (req, res) => {
 
 // ─── GET /api/cron/sync-invoices ──────────────────────────────────────────────
 // Revisa órdenes con invoiceNumber = "Sin facturar" y actualiza desde el metafield "factura" de Shopify.
+// Al facturar, marca "En curso" en Shopify los FulfillmentOrders abiertos; luego usa el tiempo restante
+// para el backlog (ya facturadas sin marcar y reintentos de errores).
 router.get('/sync-invoices', async (req, res) => {
     const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 50, 1), 200);
 
@@ -142,9 +144,12 @@ router.get('/sync-invoices', async (req, res) => {
         let stoppedByBudget = false;
         const budgetMs = Number(process.env.CRON_TIME_BUDGET_MS) || 25000;
         const startedAt = Date.now();
+        // Se reserva 30% del presupuesto para el backlog de "En curso"
+        const invoiceBudgetMs = Math.floor(budgetMs * 0.7);
+        const inlineProgress = { reported: 0, nothingOpen: 0, errors: 0 };
 
         for (const ord of pendingOrders) {
-            if (Date.now() - startedAt > budgetMs) {
+            if (Date.now() - startedAt > invoiceBudgetMs) {
                 stoppedByBudget = true;
                 break;
             }
@@ -154,12 +159,30 @@ router.get('/sync-invoices', async (req, res) => {
                     source: 'cron_invoices',
                 });
                 if (resInvoice.updated) updatedCount++;
-                results.push({
+                const entry = {
                     orderId: ord._id,
                     orderNumber: ord.orderNumber,
                     updated: resInvoice.updated,
                     invoiceNumber: resInvoice.invoiceNumber,
-                });
+                };
+                if (resInvoice.updated) {
+                    // Facturada: marcar "En curso" en Shopify; un fallo nunca rompe el flujo de factura
+                    try {
+                        const progress = await reportInvoiceProgressForOrder({
+                            _id: ord._id,
+                            orderNumber: ord.orderNumber,
+                            invoiceNumber: resInvoice.invoiceNumber,
+                        });
+                        entry.progress = progress.status;
+                        if (progress.status === 'reported') inlineProgress.reported++;
+                        else if (progress.status === 'nothing_open') inlineProgress.nothingOpen++;
+                        else inlineProgress.errors++;
+                    } catch (e) {
+                        entry.progress = 'error';
+                        inlineProgress.errors++;
+                    }
+                }
+                results.push(entry);
             } catch (error) {
                 errorCount++;
                 results.push({
@@ -179,11 +202,28 @@ router.get('/sync-invoices', async (req, res) => {
             await sleep(500);
         }
 
+        // Backlog "En curso" con el tiempo restante
+        let backlog = { skipped: 'no_budget' };
+        const remainingMs = budgetMs - (Date.now() - startedAt);
+        if (remainingMs > 2000) {
+            try {
+                const { results: backlogResults, ...backlogSummary } = await runInvoiceProgressSync({
+                    budgetMs: remainingMs,
+                    limit: 15,
+                });
+                backlog = { ...backlogSummary, results: backlogResults.length };
+            } catch (e) {
+                console.error('Error en backlog invoice-progress:', e.message);
+                backlog = { error: e.message };
+            }
+        }
+
         const notifications = await dispatchWithRemaining(budgetMs, startedAt);
 
         return res.json({
             success: true,
             notifications,
+            invoiceProgress: { inline: inlineProgress, backlog },
             checked: processed,
             processed,
             stoppedByBudget,
@@ -233,23 +273,6 @@ router.get('/exxe-guides', async (req, res) => {
         return res.json({ success: true, ...result, notifications });
     } catch (error) {
         console.error('Error en GET /api/cron/exxe-guides:', error.message);
-        return res.status(500).json({ success: false, message: error.message });
-    }
-});
-
-// ─── GET /api/cron/invoice-progress?limit=N ───────────────────────────────────
-// Marca "En curso" en Shopify los FulfillmentOrders abiertos de órdenes ya facturadas.
-router.get('/invoice-progress', async (req, res) => {
-    const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 30, 1), 100);
-    const budgetMs = Number(process.env.CRON_TIME_BUDGET_MS) || 25000;
-
-    try {
-        const startedAt = Date.now();
-        const result = await runInvoiceProgressSync({ budgetMs, limit });
-        const notifications = await dispatchWithRemaining(budgetMs, startedAt);
-        return res.json({ success: true, notifications, ...result });
-    } catch (error) {
-        console.error('Error en GET /api/cron/invoice-progress:', error.message);
         return res.status(500).json({ success: false, message: error.message });
     }
 });

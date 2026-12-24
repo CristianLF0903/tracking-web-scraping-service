@@ -15,12 +15,56 @@ export function selectProgressFulfillmentOrders(fos) {
 }
 
 /**
+ * Marca "En curso" en Shopify los FulfillmentOrders abiertos de una orden facturada.
+ * Nunca lanza: devuelve { status: 'reported', count } | { status: 'nothing_open' } | { status: 'error', error }.
+ */
+export async function reportInvoiceProgressForOrder(
+    order,
+    { shopifyClient = defaultShopifyClient } = {}
+) {
+    try {
+        const openFos = await shopifyClient.getOpenFulfillmentOrders(order._id);
+        const targets = selectProgressFulfillmentOrders(openFos);
+
+        for (const fo of targets) {
+            await shopifyClient.reportFulfillmentOrderProgress(fo.id, {
+                reasonNotes: `Facturado ${order.invoiceNumber}`,
+            });
+        }
+
+        await Order.updateOne(
+            { _id: order._id },
+            { $set: { invoiceProgressReportedAt: new Date(), invoiceProgressError: '' } },
+            { timestamps: false }
+        );
+
+        return targets.length > 0
+            ? { status: 'reported', count: targets.length }
+            : { status: 'nothing_open' };
+    } catch (error) {
+        await Order.updateOne(
+            { _id: order._id },
+            { $set: { invoiceProgressError: String(error.message).slice(0, 500) } },
+            { timestamps: false }
+        ).catch((e) => console.error('Error guardando invoiceProgressError:', e.message));
+        return { status: 'error', error: error.message };
+    } finally {
+        // Marcar como revisada (éxito o error) para rotar
+        await Order.updateOne(
+            { _id: order._id },
+            { $set: { invoiceProgressCheckedAt: new Date() } },
+            { timestamps: false }
+        ).catch((e) => console.error('Error marcando invoiceProgressCheckedAt:', e.message));
+    }
+}
+
+/**
  * Busca órdenes facturadas con fulfillments en "Preparando" y marca "En curso" en Shopify
  * sus FulfillmentOrders abiertos (aplica a todas las órdenes, no solo Exxe).
  */
 export async function runInvoiceProgressSync({
     budgetMs,
-    limit = 30,
+    limit = 15,
     shopifyClient = defaultShopifyClient,
 } = {}) {
     const pendingIds = await Fulfillment.distinct('orderId', { status: 'Preparando' });
@@ -59,44 +103,16 @@ export async function runInvoiceProgressSync({
             invoiceNumber: order.invoiceNumber,
         };
 
-        try {
-            const openFos = await shopifyClient.getOpenFulfillmentOrders(order._id);
-            const targets = selectProgressFulfillmentOrders(openFos);
-
-            for (const fo of targets) {
-                await shopifyClient.reportFulfillmentOrderProgress(fo.id, {
-                    reasonNotes: `Facturado ${order.invoiceNumber}`,
-                });
-            }
-
-            await Order.updateOne(
-                { _id: order._id },
-                { $set: { invoiceProgressReportedAt: new Date(), invoiceProgressError: '' } },
-                { timestamps: false }
-            );
-
-            if (targets.length > 0) {
-                reported++;
-                results.push({ ...base, status: 'reported', count: targets.length });
-            } else {
-                nothingOpen++;
-                results.push({ ...base, status: 'nothing_open' });
-            }
-        } catch (error) {
+        const res = await reportInvoiceProgressForOrder(order, { shopifyClient });
+        if (res.status === 'reported') {
+            reported++;
+            results.push({ ...base, status: 'reported', count: res.count });
+        } else if (res.status === 'nothing_open') {
+            nothingOpen++;
+            results.push({ ...base, status: 'nothing_open' });
+        } else {
             errors++;
-            results.push({ ...base, error: error.message });
-            await Order.updateOne(
-                { _id: order._id },
-                { $set: { invoiceProgressError: String(error.message).slice(0, 500) } },
-                { timestamps: false }
-            ).catch((e) => console.error('Error guardando invoiceProgressError:', e.message));
-        } finally {
-            // Marcar como revisada (éxito o error) para rotar
-            await Order.updateOne(
-                { _id: order._id },
-                { $set: { invoiceProgressCheckedAt: new Date() } },
-                { timestamps: false }
-            ).catch((e) => console.error('Error marcando invoiceProgressCheckedAt:', e.message));
+            results.push({ ...base, error: res.error });
         }
 
         // Respetar rate limit de Shopify
