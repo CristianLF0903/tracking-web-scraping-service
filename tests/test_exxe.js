@@ -11,7 +11,9 @@ import {
     isExxeFulfillmentOrder,
     selectExxeFulfillmentOrders,
     DEFAULT_EXXE_DELIVERY_PROFILES,
+    chooseExxeFulfillmentOrders,
 } from '../services/exxeGuides.js';
+import { isAccessDeniedError } from '../lib/shopify.js';
 
 const mkFo = (id, name, profile, methodType = 'SHIPPING') => ({
     id: `gid://shopify/FulfillmentOrder/${id}`,
@@ -30,6 +32,9 @@ const FO_NO_VARIANT = {
     deliveryMethod: { methodType: 'SHIPPING' },
     lineItems: { nodes: [{ lineItem: { variant: null } }] },
 };
+
+// Sin permiso read_shipping: el lineItem no trae variant/deliveryProfile
+const FO_HERRAJES_SIN_PERFIL = { ...FO_HERRAJES, lineItems: { nodes: [{ lineItem: {} }] } };
 
 const FIXTURE = {
     DeliveryNumber: '3185023373',
@@ -115,6 +120,30 @@ export async function testExxe() {
     assert.equal(isExxeFulfillmentOrder(FO_NO_VARIANT, def), false);
     assert.deepEqual(selectExxeFulfillmentOrders([FO_HERRAJES, FO_MADERAS], ['Maderas']).map((f) => f.id), [FO_MADERAS.id]);
     assert.deepEqual(selectExxeFulfillmentOrders(null, def), []);
+
+    // chooseExxeFulfillmentOrders
+    const choose = (openFos, profilesAvailable) =>
+        chooseExxeFulfillmentOrders({ openFos, profiles: def, profilesAvailable });
+    const nada = { fos: [], status: 'no_open_fulfillment_orders' };
+    for (const available of [true, false]) {
+        assert.deepEqual(choose([], available), nada);
+        assert.deepEqual(choose([FO_PICKUP], available), nada);
+    }
+    assert.deepEqual(choose([FO_HERRAJES, FO_MADERAS], true), { fos: [FO_HERRAJES], status: 'fulfill' });
+    assert.deepEqual(choose([FO_MADERAS], true), { fos: [], status: 'no_exxe_profile' });
+    assert.deepEqual(choose([FO_HERRAJES_SIN_PERFIL], false), { fos: [FO_HERRAJES_SIN_PERFIL], status: 'fulfill' });
+    assert.deepEqual(choose([FO_HERRAJES, FO_MADERAS], false), { fos: [], status: 'profile_unavailable' });
+    assert.deepEqual(choose([FO_PICKUP, FO_MADERAS], false), { fos: [FO_MADERAS], status: 'fulfill' });
+
+    // isAccessDeniedError
+    assert.equal(
+        isAccessDeniedError(new Error('Shopify GraphQL errors: [{"message":"Access denied for deliveryProfile field.","extensions":{"code":"ACCESS_DENIED"}}]')),
+        true
+    );
+    assert.equal(isAccessDeniedError(new Error('ACCESS_DENIED')), true);
+    assert.equal(isAccessDeniedError(new Error('Shopify API error (429): throttled')), false);
+    assert.equal(isAccessDeniedError(null), false);
+    assert.equal(isAccessDeniedError(undefined), false);
 
     // runExxeGuidesSync: omitido, usa Fulfillment/Order (Mongoose) directamente y requiere DB.
     console.log('✔ Exxe OK');
