@@ -15,6 +15,7 @@
 		"test:carriers": "node tests/test_carriers.js",
 		"test:tcc": "node tests/test_tcc.js",
 		"test:exxe": "node tests/test_exxe.js",
+		"test:invoice-progress": "node tests/test_invoice_progress.js",
 		"test:inter": "node tests/test_interrapidisimo.js",
 		"test:tracking-sync": "node tests/test_tracking_sync.js",
 		"test:carrier-date": "node tests/test_carrier_date.js",

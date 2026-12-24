@@ -6,6 +6,30 @@ import {
     parseExxeTracking,
     buildExxeTrackingUrl,
 } from '../services/exxe.js';
+import {
+    parseExxeDeliveryProfiles,
+    isExxeFulfillmentOrder,
+    selectExxeFulfillmentOrders,
+    DEFAULT_EXXE_DELIVERY_PROFILES,
+} from '../services/exxeGuides.js';
+
+const mkFo = (id, name, profile, methodType = 'SHIPPING') => ({
+    id: `gid://shopify/FulfillmentOrder/${id}`,
+    status: 'OPEN',
+    deliveryMethod: { methodType, presentedName: name, serviceCode: name },
+    lineItems: { nodes: [{ lineItem: { variant: { deliveryProfile: profile } } }] },
+});
+const HERRAJES_PROFILE = { id: 'gid://shopify/DeliveryProfile/113109958886', name: 'Herrajes y Ferreteria' };
+const MADERAS_PROFILE = { id: 'gid://shopify/DeliveryProfile/113473716454', name: 'Maderas' };
+const FO_HERRAJES = mkFo(1, 'Costo de envío', HERRAJES_PROFILE);
+const FO_MADERAS = mkFo(2, 'Costo de envio', MADERAS_PROFILE);
+const FO_PICKUP = mkFo(3, 'Retiro', HERRAJES_PROFILE, 'PICK_UP');
+const FO_NO_VARIANT = {
+    id: 'gid://shopify/FulfillmentOrder/4',
+    status: 'OPEN',
+    deliveryMethod: { methodType: 'SHIPPING' },
+    lineItems: { nodes: [{ lineItem: { variant: null } }] },
+};
 
 const FIXTURE = {
     DeliveryNumber: '3185023373',
@@ -73,6 +97,24 @@ export async function testExxe() {
 
     // buildExxeTrackingUrl
     assert.equal(buildExxeTrackingUrl('123'), 'https://solexapp.exxe.com.co/SolexRC/g?Numero=123');
+
+    // parseExxeDeliveryProfiles
+    assert.deepEqual(parseExxeDeliveryProfiles(undefined), DEFAULT_EXXE_DELIVERY_PROFILES);
+    assert.deepEqual(parseExxeDeliveryProfiles('  , '), DEFAULT_EXXE_DELIVERY_PROFILES);
+    assert.deepEqual(parseExxeDeliveryProfiles('Herrajes y Ferreteria, Maderas'), ['Herrajes y Ferreteria', 'Maderas']);
+
+    // selectExxeFulfillmentOrders / isExxeFulfillmentOrder
+    const def = DEFAULT_EXXE_DELIVERY_PROFILES;
+    assert.deepEqual(selectExxeFulfillmentOrders([FO_HERRAJES, FO_MADERAS], def).map((f) => f.id), [FO_HERRAJES.id]);
+    assert.deepEqual(selectExxeFulfillmentOrders([FO_MADERAS, FO_HERRAJES], def).map((f) => f.id), [FO_HERRAJES.id]);
+    assert.equal(isExxeFulfillmentOrder(FO_HERRAJES, ['HERRAJES Y FERRETERÍA']), true);
+    assert.equal(isExxeFulfillmentOrder(FO_HERRAJES, ['113109958886']), true);
+    assert.equal(isExxeFulfillmentOrder(FO_HERRAJES, ['gid://shopify/DeliveryProfile/113109958886']), true);
+    assert.equal(isExxeFulfillmentOrder(FO_MADERAS, ['113109958886']), false);
+    assert.equal(isExxeFulfillmentOrder(FO_PICKUP, def), false);
+    assert.equal(isExxeFulfillmentOrder(FO_NO_VARIANT, def), false);
+    assert.deepEqual(selectExxeFulfillmentOrders([FO_HERRAJES, FO_MADERAS], ['Maderas']).map((f) => f.id), [FO_MADERAS.id]);
+    assert.deepEqual(selectExxeFulfillmentOrders(null, def), []);
 
     // runExxeGuidesSync: omitido, usa Fulfillment/Order (Mongoose) directamente y requiere DB.
     console.log('✔ Exxe OK');
