@@ -4,6 +4,7 @@ import Order from '../models/Order.js';
 import { syncInvoiceForOrder, syncOrderFromShopify } from '../services/orderSync.js';
 import { runTrackingSync } from '../services/trackingSync.js';
 import { runExxeGuidesSync } from '../services/exxeGuides.js';
+import { runInvoiceProgressSync } from '../services/invoiceProgress.js';
 import { dispatchPending } from '../services/notifications.js';
 
 const router = Router();
@@ -232,6 +233,23 @@ router.get('/exxe-guides', async (req, res) => {
         return res.json({ success: true, ...result, notifications });
     } catch (error) {
         console.error('Error en GET /api/cron/exxe-guides:', error.message);
+        return res.status(500).json({ success: false, message: error.message });
+    }
+});
+
+// ─── GET /api/cron/invoice-progress?limit=N ───────────────────────────────────
+// Marca "En curso" en Shopify los FulfillmentOrders abiertos de órdenes ya facturadas.
+router.get('/invoice-progress', async (req, res) => {
+    const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 30, 1), 100);
+    const budgetMs = Number(process.env.CRON_TIME_BUDGET_MS) || 25000;
+
+    try {
+        const startedAt = Date.now();
+        const result = await runInvoiceProgressSync({ budgetMs, limit });
+        const notifications = await dispatchWithRemaining(budgetMs, startedAt);
+        return res.json({ success: true, notifications, ...result });
+    } catch (error) {
+        console.error('Error en GET /api/cron/invoice-progress:', error.message);
         return res.status(500).json({ success: false, message: error.message });
     }
 });
