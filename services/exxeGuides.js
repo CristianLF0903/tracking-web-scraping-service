@@ -6,6 +6,51 @@ import { buscarGuiaPorFactura } from './exxe.js';
 import { syncOrderFromShopify } from './orderSync.js';
 
 export const EXXE_TAG = 'exxe-logistica';
+export const DEFAULT_EXXE_DELIVERY_PROFILES = ['Herrajes y Ferreteria'];
+
+/**
+ * Perfiles de envío que despacha Exxe (env EXXE_DELIVERY_PROFILES, separados por coma).
+ * Cada entrada puede ser nombre del perfil o gid / id numérico.
+ */
+export function parseExxeDeliveryProfiles(raw = process.env.EXXE_DELIVERY_PROFILES) {
+    const list = String(raw || '')
+        .split(',')
+        .map((p) => p.trim())
+        .filter(Boolean);
+    return list.length > 0 ? list : [...DEFAULT_EXXE_DELIVERY_PROFILES];
+}
+
+function normalizeName(value) {
+    return String(value || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .trim();
+}
+
+function profileMatches(profile, entry) {
+    if (!profile) return false;
+    const gid = String(profile.id || '');
+    const trimmed = String(entry).trim();
+    if (gid && (trimmed === gid || (/^\d+$/.test(trimmed) && gid.endsWith(`/${trimmed}`)))) return true;
+    return !!profile.name && normalizeName(profile.name) === normalizeName(trimmed);
+}
+
+/**
+ * Un FO es de Exxe si no es pickup y alguna línea pertenece a un perfil configurado.
+ */
+export function isExxeFulfillmentOrder(fo, profiles) {
+    if (fo?.deliveryMethod?.methodType === 'PICK_UP') return false;
+    const lines = Array.isArray(fo?.lineItems?.nodes) ? fo.lineItems.nodes : [];
+    return lines.some((line) => {
+        const profile = line?.lineItem?.variant?.deliveryProfile;
+        return (profiles || []).some((entry) => profileMatches(profile, entry));
+    });
+}
+
+export function selectExxeFulfillmentOrders(fos, profiles) {
+    return (fos || []).filter((fo) => isExxeFulfillmentOrder(fo, profiles));
+}
 
 function sleep(ms) {
     return new Promise((resolve) => setTimeout(resolve, ms));
@@ -14,12 +59,15 @@ function sleep(ms) {
 /**
  * Busca órdenes con tag exxe-logistica, facturadas y sin guía; consulta Exxe por factura
  * y crea el fulfillment en Shopify con la guía.
+ * Solo se despachan los FulfillmentOrders cuyo perfil de envío esté en EXXE_DELIVERY_PROFILES
+ * (por defecto "Herrajes y Ferreteria"); en órdenes mixtas el resto de perfiles no se toca.
  */
 export async function runExxeGuidesSync({
     budgetMs,
     limit = 40,
     shopifyClient = defaultShopifyClient,
     exxe = { buscarGuiaPorFactura },
+    profiles = parseExxeDeliveryProfiles(),
 } = {}) {
     const pendingIds = await Fulfillment.distinct('orderId', {
         status: 'Preparando',
@@ -46,6 +94,7 @@ export async function runExxeGuidesSync({
     let processed = 0;
     let fulfilled = 0;
     let notFound = 0;
+    let skippedProfile = 0;
     let errors = 0;
     let stoppedByBudget = false;
     const startedAt = Date.now();
@@ -69,15 +118,20 @@ export async function runExxeGuidesSync({
                 results.push({ ...base, status: 'no_guide' });
             } else {
                 const openFos = await shopifyClient.getOpenFulfillmentOrders(order._id);
-                const fos = openFos.filter((f) => f?.deliveryMethod?.methodType !== 'PICK_UP');
+                const shippingFos = openFos.filter((f) => f?.deliveryMethod?.methodType !== 'PICK_UP');
+                const fos = selectExxeFulfillmentOrders(openFos, profiles);
 
-                if (fos.length === 0) {
+                if (shippingFos.length === 0) {
                     // Nada que despachar: solo reflejar el estado actual de Shopify
                     await syncOrderFromShopify(order._id, {
                         source: 'cron_exxe_guides',
                         includeInvoiceMetafield: false,
                     });
                     results.push({ ...base, status: 'no_open_fulfillment_orders', guia: found.guia });
+                } else if (fos.length === 0) {
+                    // Hay envíos abiertos pero ninguno es de un perfil de Exxe: no despachar
+                    skippedProfile++;
+                    results.push({ ...base, status: 'no_exxe_profile', guia: found.guia });
                 } else {
                     const company = (await getTrackingCompany(found.trackingUrl)) || 'Exxe';
                     const shopifyFulfillmentId = await shopifyClient.createShopifyFulfillment({
@@ -109,5 +163,5 @@ export async function runExxeGuidesSync({
         await sleep(500);
     }
 
-    return { totalPending, processed, stoppedByBudget, fulfilled, notFound, errors, results };
+    return { totalPending, processed, stoppedByBudget, fulfilled, notFound, skippedProfile, errors, results };
 }
