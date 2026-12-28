@@ -6,12 +6,19 @@ function sleep(ms) {
     return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+// Shopify rechaza fulfillmentOrderReportProgress para estos métodos de entrega
+export const NON_REPORTABLE_METHOD_TYPES = ['PICK_UP', 'NONE'];
+
 /**
  * FulfillmentOrders a marcar "En curso": solo los OPEN (IN_PROGRESS ya está hecho),
- * de cualquier método de entrega (incluye pickup).
+ * excepto los de métodos de entrega que no admiten reportar progreso (pickup, none).
  */
 export function selectProgressFulfillmentOrders(fos) {
-    return (fos || []).filter((fo) => fo?.status === 'OPEN');
+    return (fos || []).filter(
+        (fo) =>
+            fo?.status === 'OPEN' &&
+            !NON_REPORTABLE_METHOD_TYPES.includes(String(fo.deliveryMethod?.methodType).toUpperCase())
+    );
 }
 
 /**

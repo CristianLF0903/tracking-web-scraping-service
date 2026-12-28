@@ -8,10 +8,15 @@ export async function testInvoiceProgress() {
         { id: 'gid://shopify/FulfillmentOrder/2', status: 'OPEN', deliveryMethod: { methodType: 'PICK_UP' } },
         { id: 'gid://shopify/FulfillmentOrder/3', status: 'IN_PROGRESS' },
         { id: 'gid://shopify/FulfillmentOrder/4', status: 'CLOSED' },
+        { id: 'gid://shopify/FulfillmentOrder/5', status: 'OPEN', deliveryMethod: { methodType: 'NONE' } },
+        { id: 'gid://shopify/FulfillmentOrder/6', status: 'OPEN', deliveryMethod: { methodType: 'LOCAL' } },
+        { id: 'gid://shopify/FulfillmentOrder/7', status: 'OPEN' },
+        { id: 'gid://shopify/FulfillmentOrder/8', status: 'OPEN', deliveryMethod: null },
+        { id: 'gid://shopify/FulfillmentOrder/9', status: 'OPEN', deliveryMethod: { methodType: 'pick_up' } },
     ];
     assert.deepEqual(
         selectProgressFulfillmentOrders(fos).map((f) => f.id),
-        ['gid://shopify/FulfillmentOrder/1', 'gid://shopify/FulfillmentOrder/2']
+        [1, 6, 7, 8].map((n) => `gid://shopify/FulfillmentOrder/${n}`)
     );
     assert.deepEqual(selectProgressFulfillmentOrders([fos[2], fos[3]]), []);
     assert.deepEqual(selectProgressFulfillmentOrders(null), []);
